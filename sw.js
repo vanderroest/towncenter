@@ -1,5 +1,5 @@
 // Eenvoudige service worker: eerst netwerk, bij geen verbinding de laatst bewaarde versie.
-const CACHE = 'towncenter-v2';
+const CACHE = 'towncenter-v3';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -303,9 +303,19 @@ function appItemsForDay(day) {
   }
   return items;
 }
+// Hele-dag-afspraken zijn datums (opgeslagen als middernacht UTC, einddatum exclusief):
+// vergelijk op kalenderdatum, niet op tijdstip, anders lopen ze in NL tot 01:00 de volgende dag door.
+const utcYmd = (iso) => new Date(iso).toISOString().slice(0, 10);
 function eventsForDay(day) {
-  const s = sod(day), e = addDays(s, 1);
-  return S.events.filter((ev) => new Date(ev.start_at) < e && new Date(ev.end_at || ev.start_at) > s || sameDay(ev.start_at, day));
+  const s = sod(day), e = addDays(s, 1), dk = ymd(day);
+  return S.events.filter((ev) => {
+    if (ev.all_day) {
+      const from = utcYmd(ev.start_at);
+      const to = ev.end_at ? utcYmd(ev.end_at) : from;
+      return dk >= from && (dk < to || (to === from && dk === from));
+    }
+    return new Date(ev.start_at) < e && new Date(ev.end_at || ev.start_at) > s || sameDay(ev.start_at, day);
+  });
 }
 
 /* ============ Weergaven ============ */
