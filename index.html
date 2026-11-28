@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Town Center</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{
+  --bg:#0f1115; --surface:#171a21; --surface2:#1f232c; --line:#2a2f3a;
+  --text:#ece9e3; --muted:#8d929c; --accent:#d9a441; --accent-ink:#1a1405;
+  --lesson:#6ea8fe; --work:#9aa3ad; --family:#7cc49a; --todo:#e8b04b;
+  --sport:#ef7d6b; --meal:#b58cf0; --danger:#ef6b6b;
+  --radius:14px; --nav-h:64px;
+  --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.4}
+body{min-height:100dvh;overscroll-behavior-y:contain}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+h1,h2,h3{margin:0;font-weight:600}
+.hidden{display:none!important}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+
+/* Login */
+#login{min-height:100dvh;display:flex;flex-direction:column;justify-content:center;padding:32px 20px;max-width:420px;margin:0 auto;gap:14px}
+#login img{width:96px;height:96px;border-radius:22px;align-self:center;margin-bottom:8px}
+#login h1{text-align:center;font-size:24px}
+#login p{text-align:center;margin:0 0 8px}
+
+/* Shell */
+header.top{position:sticky;top:0;z-index:20;background:rgba(15,17,21,.92);backdrop-filter:blur(10px);padding:calc(12px + var(--safe-t)) 16px 10px;display:flex;align-items:center;gap:12px;border-bottom:1px solid transparent}
+header.top.scrolled{border-bottom-color:var(--line)}
+header.top h1{font-size:20px;flex:1}
+header.top .sub{display:block;font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.02em;text-transform:capitalize}
+.iconbtn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--muted)}
+.iconbtn:active{background:var(--surface2)}
+.iconbtn svg{width:22px;height:22px}
+main{padding:8px 16px calc(var(--nav-h) + var(--safe-b) + 24px);max-width:640px;margin:0 auto}
+nav.bottom{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(18,20,26,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding-bottom:var(--safe-b)}
+nav.bottom button{height:var(--nav-h);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:10.5px;font-weight:500}
+nav.bottom button svg{width:22px;height:22px}
+nav.bottom button.active{color:var(--accent)}
+
+/* Cards & lists */
+.card{background:var(--surface);border-radius:var(--radius);padding:14px;margin-bottom:12px}
+.card-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.card-h h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.card-h .link{color:var(--accent);font-size:13px;font-weight:500}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row .main{flex:1;min-width:0}
+.row .title{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.row .meta{font-size:12.5px;color:var(--muted)}
+.row.done .title{color:var(--muted);text-decoration:line-through}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;width:44px;flex:none;white-space:nowrap}
+.empty{color:var(--muted);font-size:14px;padding:6px 0}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--surface2);color:var(--muted);margin-left:6px;vertical-align:1px}
+.badge.warn{background:rgba(239,107,107,.15);color:var(--danger)}
+.badge.amber{background:rgba(232,176,75,.15);color:var(--todo)}
+.badge.violet{background:rgba(181,140,240,.15);color:var(--meal)}
+.badge.green{background:rgba(124,196,154,.15);color:var(--family)}
+.section-t{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:18px 2px 8px}
+.section-t:first-child{margin-top:6px}
+
+/* Checkbox */
+.check{width:28px;height:28px;border-radius:9px;border:2px solid #3a404d;flex:none;display:grid;place-items:center;transition:all .15s}
+.check svg{width:16px;height:16px;opacity:0;transform:scale(.6);transition:all .15s;color:var(--accent-ink)}
+.check.on{background:var(--accent);border-color:var(--accent)}
+.check.on svg{opacity:1;transform:scale(1)}
+.check.round{border-radius:50%}
+
+/* Forms */
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.field label{font-size:12.5px;color:var(--muted);font-weight:500}
+input[type=text],input[type=email],input[type=password],input[type=date],input[type=time],input[type=number],textarea,select{
+  width:100%;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px;outline:none;min-height:46px}
+input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+input[type=date],input[type=time]{color-scheme:dark}
+textarea{min-height:90px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{height:48px;border-radius:12px;padding:0 18px;font-weight:600;background:var(--surface2);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--danger)}
+.btn.block{width:100%}
+.btn:disabled{opacity:.5}
+.addbar{display:flex;gap:8px;margin-bottom:12px}
+.addbar input{flex:1}
+.addbar .btn{width:48px;padding:0;flex:none}
+.toggle{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer}
+.seg{display:flex;background:var(--surface2);border-radius:12px;padding:4px;gap:4px;margin-bottom:12px}
+.seg button{flex:1;height:36px;border-radius:9px;font-size:13.5px;font-weight:500;color:var(--muted)}
+.seg button.on{background:var(--surface);color:var(--text)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--surface2);border-radius:999px;padding:7px 12px;font-size:13.5px;display:inline-flex;align-items:center;gap:8px}
+.chip button{color:var(--muted);font-size:16px;line-height:1}
+.chip.used{opacity:.45;text-decoration:line-through}
+
+/* Agenda day view */
+.daynav{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+.daynav .lbl{flex:1;text-align:center;font-weight:600;text-transform:capitalize}
+.allday{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.allday .ev{position:static;padding:6px 10px;border-radius:9px;font-size:12.5px}
+.grid{position:relative;background:var(--surface);border-radius:var(--radius);overflow:hidden}
+.hour{height:56px;border-top:1px solid var(--line);position:relative}
+.hour:first-child{border-top:0}
+.hour span{position:absolute;left:8px;top:4px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.events{position:absolute;left:48px;right:6px;top:0;bottom:0}
+.ev{position:absolute;border-radius:8px;padding:4px 7px;font-size:12px;line-height:1.25;overflow:hidden;color:#0f1115;font-weight:500;border-left:3px solid rgba(0,0,0,.25)}
+.ev .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .s{opacity:.8;font-size:11px}
+.ev.ro{opacity:.92}
+.ev.app{touch-action:none;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.ev.app.dragging{opacity:.85;z-index:5;outline:2px solid var(--text)}
+.ev .handle{position:absolute;left:0;right:0;bottom:0;height:12px;cursor:ns-resize}
+.ev .handle::after{content:"";position:absolute;left:50%;bottom:3px;width:22px;height:3px;margin-left:-11px;border-radius:2px;background:rgba(0,0,0,.35)}
+.nowline{position:absolute;left:44px;right:0;height:2px;background:var(--danger);z-index:4}
+.nowline::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--danger)}
+.c-lesson{background:var(--lesson)} .c-work{background:var(--work)} .c-family{background:var(--family)}
+.c-todo{background:var(--todo)} .c-sport{background:var(--sport)} .c-meal{background:var(--meal)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin:10px 2px 0;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+
+/* Recipe match */
+.match{height:6px;border-radius:3px;background:var(--surface2);overflow:hidden;margin-top:6px}
+.match i{display:block;height:100%;background:var(--family)}
+
+/* Sheet */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;opacity:0;transition:opacity .2s}
+.scrim.open{opacity:1}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;background:var(--surface);border-radius:20px 20px 0 0;max-height:88dvh;overflow:auto;padding:8px 16px calc(20px + var(--safe-b));transform:translateY(100%);transition:transform .25s cubic-bezier(.2,.8,.2,1);max-width:640px;margin:0 auto}
+.sheet.open{transform:none}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:#3a404d;margin:4px auto 12px}
+.sheet h3{font-size:18px;margin-bottom:14px}
+.sheet .actions{display:flex;gap:10px;margin-top:6px}
+.sheet .actions .btn{flex:1}
+.typepick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:6px}
+.typepick button{background:var(--surface2);border-radius:14px;padding:16px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:500;font-size:13.5px}
+.typepick .dot{width:12px;height:12px}
+
+.toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + var(--safe-b) + 16px);transform:translateX(-50%) translateY(20px);background:#2a2f3a;color:var(--text);padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:all .2s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.stat{display:flex;gap:10px;margin-bottom:12px}
+.stat .card{flex:1;margin:0;text-align:center}
+.stat b{display:block;font-size:26px;font-weight:700}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<!-- Inloggen -->
+<section id="login" class="hidden">
+  <img src="icon-192.png" alt="">
+  <h1>Town Center</h1>
+  <p class="muted">Agenda, lessen, taken, eten en sport op één plek.</p>
+  <div class="field"><label for="l-email">E-mailadres</label><input id="l-email" type="email" autocomplete="username" value="vanderroest@live.nl"></div>
+  <div class="field"><label for="l-pass">Wachtwoord</label><input id="l-pass" type="password" autocomplete="current-password" placeholder="Minimaal 8 tekens"></div>
+  <button class="btn primary block" id="l-in">Inloggen</button>
+  <button class="btn block" id="l-up">Eerste keer? Account aanmaken</button>
+  <p class="muted small" id="l-msg"></p>
+</section>
+
+<!-- App -->
+<div id="app" class="hidden">
+  <header class="top" id="topbar">
+    <h1><span class="sub" id="h-sub"></span><span id="h-title">Vandaag</span></h1>
+    <button class="iconbtn" id="btn-sync" aria-label="Agenda vernieuwen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+    <button class="iconbtn" id="btn-settings" aria-label="Instellingen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  </header>
+  <main id="view"></main>
+  <nav class="bottom" id="nav">
+    <button data-tab="vandaag" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Vandaag</button>
+    <button data-tab="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/></svg>Agenda</button>
+    <button data-tab="lessen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7l10-4 10 4-10 4z"/><path d="M6 9v5c0 1.7 2.7 3 6 3s6-1.3 6-3V9"/><path d="M22 7v6"/></svg>Lessen</button>
+    <button data-tab="taken"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>Taken</button>
+    <button data-tab="eten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2v8a2 2 0 0 0 4 0V2M9 10v12"/><path d="M17 22V2c-2.5 1.5-3.5 4-3.5 7s1.5 4 3.5 4"/></svg>Eten</button>
+    <button data-tab="sport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>Sport</button>
+  </nav>
+</div>
+
+<div class="scrim hidden" id="scrim"></div>
+<div class="sheet hidden" id="sheet"><div class="grab"></div><div id="sheet-body"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ Configuratie ============ */
+const SUPABASE_URL = 'https://wzddxnugtwakbaxuzxud.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_rl2uINEPIsYkRT6OAAVwqA_8-3imk0L';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+
+const START_H = 6, END_H = 24, HOUR_PX = 56, SNAP = 15;
+const PX_MIN = HOUR_PX / 60;
+
+/* ============ Hulpfuncties ============ */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const sod = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const addMin = (d, n) => new Date(new Date(d).getTime() + n * 60000);
+const sameDay = (a, b) => sod(a).getTime() === sod(b).getTime();
+const ymd = (d) => { d = new Date(d); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const hm = (d) => { d = new Date(d); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const fromInputs = (date, time) => { const d = parseYmd(date); const [h, m] = (time || '00:00').split(':').map(Number); d.setHours(h, m, 0, 0); return d; };
+const fmtDay = (d) => new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(d));
+const fmtShort = (d) => new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(d));
+const relDay = (d) => {
+  const diff = Math.round((sod(d) - sod(new Date())) / 864e5);
+  if (diff === 0) return 'Vandaag'; if (diff === 1) return 'Morgen'; if (diff === -1) return 'Gisteren';
+  return fmtShort(d);
+};
+const NO_TIME = '23:59';
+const hasTime = (iso) => hm(iso) !== NO_TIME;
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const checkBox = (on, attrs = '', round = false) => `<button class="check ${on ? 'on' : ''} ${round ? 'round' : ''}" ${attrs} aria-pressed="${on}">${CHECK}</button>`;
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ============ Status ============ */
+const S = {
+  user: null, tab: 'vandaag', agendaDay: sod(new Date()),
+  events: [], todos: [], workouts: [], meals: [], prep: new Map(),
+  pantry: [], recipes: [], settings: null,
+  lessonFilter: 'komend', todoShowDone: false, etenTab: 'week',
+};
+
+/* ============ Lessen herkennen ============ */
+const isLesson = (e) => e.source === 'outlook' && /^\s*#/.test(e.title || '');
+const lessonKey = (e) => `${e.external_uid}|${new Date(e.start_at).toISOString()}`;
+const lessonName = (t) => (t || '').replace(/^\s*#\s*/, '').replace(/^!\s*/, '').replace(/\\,/g, ',').trim();
+const lessonChanged = (t) => /^\s*#\s*!/.test(t || '');
+const evClass = (e) => isLesson(e) ? 'c-lesson' : e.source === 'google' ? 'c-family' : 'c-work';
+const cleanTitle = (e) => isLesson(e) ? lessonName(e.title) : (e.title || '(geen titel)').replace(/\\,/g, ',');
+
+/* ============ Gegevens laden ============ */
+async function loadAll() {
+  const from = addDays(sod(new Date()), -14).toISOString();
+  const [ev, td, wo, me, pr, pa, re, st] = await Promise.all([
+    sb.from('calendar_events').select('*').gte('start_at', from).order('start_at'),
+    sb.from('todos').select('*').order('created_at'),
+    sb.from('workouts').select('*').order('start_at'),
+    sb.from('meals').select('*').order('planned_date'),
+    sb.from('lesson_prep').select('*'),
+    sb.from('pantry_items').select('*').order('created_at'),
+    sb.from('recipes').select('*').order('title'),
+    sb.from('settings').select('*').maybeSingle(),
+  ]);
+  const err = [ev, td, wo, me, pr, pa, re, st].find((r) => r.error);
+  if (err) { toast('Laden mislukt: ' + err.error.message); }
+  S.events = ev.data || []; S.todos = td.data || []; S.workouts = wo.data || [];
+  S.meals = me.data || []; S.pantry = pa.data || []; S.recipes = re.data || [];
+  S.settings = st.data || null;
+  S.prep = new Map((pr.data || []).map((p) => [p.external_uid, p]));
+  render();
+}
+
+async function syncNow(silent) {
+  const b = $('#btn-sync svg'); b.classList.add('spin');
+  try {
+    const { data, error } = await sb.functions.invoke('sync-calendars', { body: {} });
+    if (error) throw error;
+    const st = data?.status || {};
+    const fails = Object.entries(st).filter(([, v]) => v && v.ok === false);
+    if (!silent) toast(fails.length ? `Vernieuwd, maar ${fails.map(([k]) => k).join(' en ')} gaf een fout` : 'Agenda vernieuwd');
+    await loadAll();
+  } catch (e) {
+    if (!silent) toast('Vernieuwen mislukt');
+  } finally { b.classList.remove('spin'); }
+}
+
+/* ============ Items voor de agenda ============ */
+function appItemsForDay(day) {
+  const items = [];
+  for (const t of S.todos) {
+    if (t.start_at && sameDay(t.start_at, day)) items.push({ kind: 'todo', id: t.id, title: t.title, start: new Date(t.start_at), end: new Date(t.end_at || addMin(t.start_at, 30)), done: t.done });
+    else if (!t.start_at && t.deadline && sameDay(t.deadline, day)) {
+      if (hasTime(t.deadline)) items.push({ kind: 'todo', id: t.id, title: t.title, start: new Date(t.deadline), end: addMin(t.deadline, 30), done: t.done, deadlineOnly: true });
+      else items.push({ kind: 'todo', id: t.id, title: t.title, allDay: true, done: t.done });
+    }
+  }
+  for (const w of S.workouts) if (sameDay(w.start_at, day)) items.push({ kind: 'sport', id: w.id, title: w.title, start: new Date(w.start_at), end: new Date(w.end_at), done: w.done });
+  for (const m of S.meals) {
+    if (m.start_at && sameDay(m.start_at, day)) items.push({ kind: 'meal', id: m.id, title: m.title + (m.is_mealprep ? ' (meal prep)' : ''), start: new Date(m.start_at), end: new Date(m.end_at || addMin(m.start_at, 60)), done: m.made });
+    else if (!m.start_at && m.planned_date && sameDay(parseYmd(m.planned_date), day)) items.push({ kind: 'meal', id: m.id, title: m.title + (m.is_mealprep ? ' (meal prep)' : ''), allDay: true, done: m.made });
+  }
+  return items;
+}
+function eventsForDay(day) {
+  const s = sod(day), e = addDays(s, 1);
+  return S.events.filter((ev) => new Date(ev.start_at) < e && new Date(ev.end_at || ev.start_at) > s || sameDay(ev.start_at, day));
+}
+
+/* ============ Weergaven ============ */
+function render() {
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === S.tab));
+  const titles = { vandaag: 'Vandaag', agenda: 'Agenda', lessen: 'Lessen', taken: 'Taken', eten: 'Eten', sport: 'Sport' };
+  $('#h-title').textContent = titles[S.tab];
+  $('#h-sub').textContent = fmtDay(new Date());
+  const v = $('#view');
+  v.innerHTML = ({ vandaag: viewToday, agenda: viewAgenda, lessen: viewLessons, taken: viewTodos, eten: viewFood, sport: viewSport })[S.tab]();
+  if (S.tab === 'agenda') mountAgenda();
+}
+
+/* ---- Vandaag ---- */
+function viewToday() {
+  const today = sod(new Date());
+  const evs = eventsForDay(today);
+  const lessons = evs.filter(isLesson);
+  const others = evs.filter((e) => !isLesson(e));
+  const app = appItemsForDay(today);
+  const timeline = [
+    ...others.map((e) => ({ t: e.all_day ? null : new Date(e.start_at), title: cleanTitle(e), cls: evClass(e), meta: e.location || '' })),
+    ...app.filter((a) => a.kind !== 'meal').map((a) => ({ t: a.allDay ? null : a.start, title: a.title, cls: a.kind === 'todo' ? 'c-todo' : 'c-sport', meta: a.kind === 'todo' ? 'Taak' : 'Sport', done: a.done })),
+  ].sort((a, b) => (a.t ? a.t.getTime() : -1) - (b.t ? b.t.getTime() : -1));
+
+  const openTodos = S.todos.filter((t) => !t.done).sort(todoSort).slice(0, 5);
+  const todaysMeals = S.meals.filter((m) => m.planned_date && sameDay(parseYmd(m.planned_date), today));
+  const prepCount = lessons.filter((l) => S.prep.get(lessonKey(l))?.prepared).length;
+
+  return `
+  <div class="card">
+    <div class="card-h"><h2>Lessen</h2>${lessons.length ? `<span class="muted small">${prepCount}/${lessons.length} voorbereid</span>` : ''}</div>
+    ${lessons.length ? lessons.map(lessonRow).join('') : '<div class="empty">Geen lessen vandaag.</div>'}
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>Agenda</h2><button class="link" data-go="agenda">Dagweergave</button></div>
+    ${timeline.length ? timeline.map((x) => `
+      <div class="row ${x.done ? 'done' : ''}"><span class="time">${x.t ? hm(x.t) : 'Dag'}</span><span class="dot ${x.cls}"></span>
+      <div class="main"><div class="title">${esc(x.title)}</div>${x.meta ? `<div class="meta">${esc(x.meta)}</div>` : ''}</div></div>`).join('') : '<div class="empty">Verder niets gepland.</div>'}
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>Taken</h2><button class="link" data-go="taken">Alles</button></div>
+    ${openTodos.length ? openTodos.map(todoRow).join('') : '<div class="empty">Geen openstaande taken.</div>'}
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>Eten</h2><button class="link" data-go="eten">Weekmenu</button></div>
+    ${todaysMeals.length ? todaysMeals.map(mealRow).join('') : '<div class="empty">Nog niets gepland voor vandaag.</div>'}
+  </div>`;
+}
+
+/* ---- Rijen ---- */
+function lessonRow(l) {
+  const p = S.prep.get(lessonKey(l));
+  const note = p?.notes ? `<div class="meta">📝 ${esc(p.notes.split('\n')[0])}</div>` : '';
+  return `<div class="row ${p?.prepared ? 'done' : ''}">
+    ${checkBox(!!p?.prepared, `data-prep="${esc(lessonKey(l))}"`)}
+    <div class="main" data-lesson="${esc(lessonKey(l))}">
+      <div class="title">${esc(lessonName(l.title))}${lessonChanged(l.title) ? '<span class="badge amber">gewijzigd</span>' : ''}</div>
+      <div class="meta">${hm(l.start_at)}–${hm(l.end_at || l.start_at)}${l.location ? ' · ' + esc(l.location) : ''}</div>${note}
+    </div></div>`;
+}
+function todoSort(a, b) {
+  const da = a.deadline ? new Date(a.deadline).getTime() : Infinity;
+  const db = b.deadline ? new Date(b.deadline).getTime() : Infinity;
+  return da - db || new Date(a.created_at) - new Date(b.created_at);
+}
+function deadlineBadge(t) {
+  if (!t.deadline || t.done) return '';
+  const d = new Date(t.deadline);
+  const days = Math.round((sod(d) - sod(new Date())) / 864e5);
+  const label = relDay(d) + (hasTime(t.deadline) ? ' ' + hm(d) : '');
+  const cls = days < 0 || (days === 0 && hasTime(t.deadline) && d < new Date()) ? 'warn' : days <= 1 ? 'amber' : '';
+  return `<span class="badge ${cls}">${days < 0 ? 'Te laat · ' : ''}${label}</span>`;
+}
+function todoRow(t) {
+  return `<div class="row ${t.done ? 'done' : ''}">
+    ${checkBox(t.done, `data-todo="${t.id}"`, true)}
+    <div class="main" data-edit-todo="${t.id}"><div class="title">${esc(t.title)}${deadlineBadge(t)}</div>
+    ${t.notes ? `<div class="meta">${esc(t.notes.split('\n')[0])}</div>` : ''}</div></div>`;
+}
+function mealRow(m) {
+  return `<div class="row ${m.made ? 'done' : ''}">
+    ${checkBox(m.made, `data-meal="${m.id}"`)}
+    <div class="main" data-edit-meal="${m.id}"><div class="title">${esc(m.title)}${m.is_mealprep ? '<span class="badge violet">meal prep</span>' : ''}</div>
+    <div class="meta">${m.start_at ? hm(m.start_at) + ' · ' : ''}${m.source === 'ai' ? 'Voorstel' : m.recipe ? 'Met recept' : ''}</div></div></div>`;
+}
+
+/* ---- Agenda (dag) ---- */
+function viewAgenda() {
+  const day = S.agendaDay;
+  const evs = eventsForDay(day);
+  const app = appItemsForDay(day);
+  const allDay = [
+    ...evs.filter((e) => e.all_day).map((e) => `<div class="ev ro ${evClass(e)}" data-ev="${e.id}">${esc(cleanTitle(e))}</div>`),
+    ...app.filter((a) => a.allDay).map((a) => `<div class="ev ${a.kind === 'todo' ? 'c-todo' : 'c-meal'}" data-open="${a.kind}:${a.id}">${a.done ? '✓ ' : ''}${esc(a.title)}</div>`),
+  ];
+  const hours = [];
+  for (let h = START_H; h < END_H; h++) hours.push(`<div class="hour"><span>${pad(h)}:00</span></div>`);
+  return `
+  <div class="daynav">
+    <button class="iconbtn" data-day="-1" aria-label="Vorige dag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="lbl">${esc(relDay(day) === fmtShort(day) ? fmtDay(day) : relDay(day) + ' · ' + fmtShort(day))}</div>
+    <button class="iconbtn" data-day="1" aria-label="Volgende dag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg></button>
+    ${sameDay(day, new Date()) ? '' : '<button class="btn" data-day="0" style="height:36px;padding:0 12px;font-size:13px">Vandaag</button>'}
+  </div>
+  ${allDay.length ? `<div class="allday">${allDay.join('')}</div>` : ''}
+  <div class="grid" id="grid">${hours.join('')}<div class="events" id="evlayer"></div></div>
+  <div class="legend">
+    <span><i class="dot c-lesson"></i>Les</span><span><i class="dot c-work"></i>Werk</span><span><i class="dot c-family"></i>Gezin</span>
+    <span><i class="dot c-todo"></i>Taak</span><span><i class="dot c-sport"></i>Sport</span><span><i class="dot c-meal"></i>Eten</span>
+  </div>
+  <p class="muted small" style="margin:10px 2px">Tik op een leeg tijdstip om iets toe te voegen. Eigen blokken kunt u slepen en met de onderrand groter of kleiner maken.</p>`;
+}
+
+function layoutColumns(items) {
+  items.sort((a, b) => a.start - b.start || b.end - a.end);
+  const clusters = []; let cur = []; let curEnd = 0;
+  for (const it of items) {
+    if (cur.length && it.start.getTime() >= curEnd) { clusters.push(cur); cur = []; curEnd = 0; }
+    cur.push(it); curEnd = Math.max(curEnd, it.end.getTime());
+  }
+  if (cur.length) clusters.push(cur);
+  for (const cl of clusters) {
+    const cols = [];
+    for (const it of cl) {
+      let c = cols.findIndex((end) => end <= it.start.getTime());
+      if (c === -1) { c = cols.length; cols.push(0); }
+      cols[c] = it.end.getTime(); it.col = c;
+    }
+    cl.forEach((it) => (it.ncol = cols.length));
+  }
+}
+
+function mountAgenda() {
+  const day = S.agendaDay, layer = $('#evlayer');
+  const base = new Date(day); base.setHours(START_H, 0, 0, 0);
+  const dayEnd = new Date(day); dayEnd.setHours(END_H, 0, 0, 0);
+  const items = [];
+  for (const e of eventsForDay(day).filter((e) => !e.all_day)) {
+    const s = new Date(Math.max(new Date(e.start_at), base)), en = new Date(Math.min(new Date(e.end_at || addMin(e.start_at, 30)), dayEnd));
+    if (en <= base || s >= dayEnd) continue;
+    items.push({ ro: true, ev: e, start: s, end: en });
+  }
+  for (const a of appItemsForDay(day).filter((a) => !a.allDay)) items.push({ ro: false, a, start: a.start, end: a.end });
+  layoutColumns(items);
+  const top = (d) => ((d - base) / 60000) * PX_MIN;
+  layer.innerHTML = items.map((it, i) => {
+    const t = top(it.start), h = Math.max(22, top(it.end) - t);
+    const w = 100 / it.ncol, l = w * it.col;
+    const style = `top:${t}px;height:${h}px;left:calc(${l}% + 1px);width:calc(${w}% - 3px)`;
+    if (it.ro) {
+      const e = it.ev, prepared = isLesson(e) && S.prep.get(lessonKey(e))?.prepared;
+      return `<div class="ev ro ${evClass(e)} ${prepared ? 'prepared' : ''}" style="${style}" data-ev="${e.id}"><div class="t">${prepared ? '✓ ' : ''}${esc(cleanTitle(e))}</div>${h > 34 ? `<div class="s">${hm(e.start_at)}–${hm(e.end_at || e.start_at)}${e.location ? ' · ' + esc(e.location) : ''}</div>` : ''}</div>`;
+    }
+    const a = it.a, cls = { todo: 'c-todo', sport: 'c-sport', meal: 'c-meal' }[a.kind];
+    return `<div class="ev app ${cls}" style="${style}" data-kind="${a.kind}" data-id="${a.id}" data-i="${i}"><div class="t">${a.done ? '✓ ' : ''}${esc(a.title)}</div>${h > 34 ? `<div class="s">${hm(a.start)}–${hm(a.end)}</div>` : ''}<div class="handle"></div></div>`;
+  }).join('');
+  if (sameDay(day, new Date())) {
+    const n = new Date(); if (n >= base && n < dayEnd) { const nl = document.createElement('div'); nl.className = 'nowline'; nl.style.top = top(n) + 'px'; $('#grid').appendChild(nl); }
+  }
+  // scroll naar het begin van de dag of naar nu
+  const first = items.length ? Math.min(...items.map((i) => top(i.start))) : top(new Date(new Date(day).setHours(8)));
+  const target = sameDay(day, new Date()) ? Math.max(0, top(new Date()) - 120) : Math.max(0, first - 40);
+  const grid = $('#grid');
+  if (S._scrolledDay !== ymd(day)) { S._scrolledDay = ymd(day); window.scrollTo({ top: grid.offsetTop + target - 80, behavior: 'instant' }); }
+
+  // Tik op leeg tijdstip -> nieuw item
+  grid.addEventListener('click', (e) => {
+    if (e.target.closest('.ev')) return;
+    const r = layer.getBoundingClientRect();
+    const mins = Math.floor(((e.clientY - r.top) / PX_MIN) / SNAP) * SNAP;
+    openNewPicker(addMin(base, mins));
+  });
+  // Slepen en schalen
+  layer.querySelectorAll('.ev.app').forEach((el) => attachDrag(el, base));
+}
+
+function attachDrag(el, base) {
+  let startY = 0, origTop = 0, origH = 0, mode = null, moved = false;
+  el.addEventListener('pointerdown', (e) => {
+    mode = e.target.classList.contains('handle') ? 'resize' : 'move';
+    startY = e.clientY; origTop = el.offsetTop; origH = el.offsetHeight; moved = false;
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!mode) return;
+    const dy = e.clientY - startY;
+    if (!moved && Math.abs(dy) < 6) return;
+    moved = true; el.classList.add('dragging');
+    const snapPx = SNAP * PX_MIN;
+    if (mode === 'move') el.style.top = Math.max(0, Math.round((origTop + dy) / snapPx) * snapPx) + 'px';
+    else el.style.height = Math.max(snapPx, Math.round((origH + dy) / snapPx) * snapPx) + 'px';
+  });
+  el.addEventListener('pointerup', async () => {
+    if (!mode) return;
+    const m = mode; mode = null; el.classList.remove('dragging');
+    const kind = el.dataset.kind, id = el.dataset.id;
+    if (!moved) { openItem(kind, id); return; }
+    const s = addMin(base, Math.round(el.offsetTop / PX_MIN));
+    const en = addMin(base, Math.round((el.offsetTop + el.offsetHeight) / PX_MIN));
+    await saveTimes(kind, id, s, en);
+  });
+  el.addEventListener('pointercancel', () => { mode = null; el.classList.remove('dragging'); render(); });
+  el.addEventListener('click', (e) => e.stopPropagation());
+}
+
+async function saveTimes(kind, id, s, en) {
+  const table = { todo: 'todos', sport: 'workouts', meal: 'meals' }[kind];
+  const patch = { start_at: s.toISOString(), end_at: en.toISOString() };
+  if (kind === 'meal') patch.planned_date = ymd(s);
+  const list = { todo: S.todos, sport: S.workouts, meal: S.meals }[kind];
+  const item = list.find((x) => x.id === id); Object.assign(item, patch); render();
+  const { error } = await sb.from(table).update(patch).eq('id', id);
+  if (error) { toast('Opslaan mislukt'); loadAll(); } else toast(`Verplaatst naar ${hm(s)}–${hm(en)}`);
+}
+
+/* ---- Lessen ---- */
+function viewLessons() {
+  const now = new Date(), today = sod(now);
+  let lessons = S.events.filter(isLesson);
+  if (S.lessonFilter === 'komend') lessons = lessons.filter((l) => new Date(l.end_at || l.start_at) >= today && new Date(l.start_at) < addDays(today, 15));
+  else if (S.lessonFilter === 'open') lessons = lessons.filter((l) => new Date(l.end_at || l.start_at) >= today && !S.prep.get(lessonKey(l))?.prepared);
+  else lessons = lessons.filter((l) => new Date(l.start_at) < today).reverse();
+  const groups = new Map();
+  for (const l of lessons) { const k = ymd(l.start_at); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); }
+  const seg = (k, t) => `<button class="${S.lessonFilter === k ? 'on' : ''}" data-lf="${k}">${t}</button>`;
+  return `<div class="seg">${seg('komend', 'Komende 2 weken')}${seg('open', 'Nog voorbereiden')}${seg('oud', 'Afgelopen')}</div>
+  ${groups.size ? [...groups].map(([k, ls]) => `<div class="section-t">${esc(relDay(parseYmd(k)) === fmtShort(parseYmd(k)) ? fmtDay(parseYmd(k)) : relDay(parseYmd(k)) + ' · ' + fmtShort(parseYmd(k)))}</div>
+    <div class="card">${ls.map(lessonRow).join('')}</div>`).join('') : `<div class="card"><div class="empty">${S.events.length ? 'Geen lessen in deze selectie.' : 'Nog geen agenda opgehaald. Tik rechtsboven op vernieuwen.'}</div></div>`}`;
+}
+
+/* ---- Taken ---- */
+function viewTodos() {
+  const open = S.todos.filter((t) => !t.done).sort(todoSort);
+  const done = S.todos.filter((t) => t.done).sort((a, b) => new Date(b.done_at || 0) - new Date(a.done_at || 0));
+  const withDl = open.filter((t) => t.deadline), noDl = open.filter((t) => !t.deadline);
+  return `<div class="addbar"><input type="text" id="todo-new" placeholder="Nieuwe taak…" enterkeyhint="done"><button class="btn primary" id="todo-add" aria-label="Toevoegen">+</button></div>
+  <p class="muted small" style="margin:-4px 2px 12px">Tik op een taak om een deadline of tijdsblok toe te voegen.</p>
+  ${withDl.length ? `<div class="section-t">Met deadline</div><div class="card">${withDl.map(todoRow).join('')}</div>` : ''}
+  <div class="section-t">Zonder deadline</div><div class="card">${noDl.length ? noDl.map(todoRow).join('') : '<div class="empty">Niets.</div>'}</div>
+  ${done.length ? `<button class="section-t" data-toggle-done style="display:block">Afgerond (${done.length}) ${S.todoShowDone ? '▴' : '▾'}</button>
+  ${S.todoShowDone ? `<div class="card">${done.map(todoRow).join('')}</div>` : ''}` : ''}`;
+}
+
+/* ---- Eten ---- */
+function weekStart(d) { const x = sod(d); const wd = (x.getDay() + 6) % 7; return addDays(x, -wd); }
+function viewFood() {
+  const seg = (k, t) => `<button class="${S.etenTab === k ? 'on' : ''}" data-et="${k}">${t}</button>`;
+  let body = '';
+  if (S.etenTab === 'week') {
+    const ws = weekStart(new Date());
+    const days = [...Array(7)].map((_, i) => addDays(ws, i));
+    body = days.map((d) => {
+      const ms = S.meals.filter((m) => m.planned_date && sameDay(parseYmd(m.planned_date), d));
+      return `<div class="section-t" style="display:flex;justify-content:space-between;align-items:center">${esc(fmtDay(d))}${sameDay(d, new Date()) ? ' · vandaag' : ''}<button class="link" style="color:var(--accent);text-transform:none;letter-spacing:0;font-size:13px" data-add-meal="${ymd(d)}">+ Gerecht</button></div>
+      <div class="card">${ms.length ? ms.map(mealRow).join('') : '<div class="empty">Niets gepland.</div>'}</div>`;
+    }).join('');
+    const unplanned = S.meals.filter((m) => !m.planned_date && !m.made);
+    if (unplanned.length) body += `<div class="section-t">Nog in te plannen</div><div class="card">${unplanned.map(mealRow).join('')}</div>`;
+  } else if (S.etenTab === 'voorraad') {
+    const items = S.pantry;
+    body = `<div class="addbar"><input type="text" id="pantry-new" placeholder="Wat heeft u gekocht? (komma's voor meer)" enterkeyhint="done"><button class="btn primary" id="pantry-add" aria-label="Toevoegen">+</button></div>
+    <div class="card"><div class="chips">${items.length ? items.map((p) => `<span class="chip ${p.used ? 'used' : ''}"><span data-pantry-toggle="${p.id}">${esc(p.name)}</span><button data-pantry-del="${p.id}" aria-label="Verwijderen">×</button></span>`).join('') : '<div class="empty">Nog niets in voorraad.</div>'}</div></div>
+    <p class="muted small" style="margin:0 2px 12px">Tik op een product om het als op te markeren.</p>
+    ${items.some((p) => p.used) ? '<button class="btn block" id="pantry-clear">Opgebruikte producten wissen</button>' : ''}
+    <div class="section-t">Wat kan ik maken?</div>${suggestionsHtml()}`;
+  } else {
+    body = `<button class="btn primary block" id="recipe-new" style="margin-bottom:12px">Nieuw recept</button>
+    <div class="card">${S.recipes.length ? S.recipes.map((r) => `<div class="row"><div class="main" data-recipe="${r.id}"><div class="title">${esc(r.title)}</div><div class="meta">${esc(r.ingredients.join(', '))}</div></div></div>`).join('') : '<div class="empty">Nog geen recepten. Recepten die u hier opslaat, worden voorgesteld op basis van uw voorraad.</div>'}</div>`;
+  }
+  return `<div class="seg">${seg('week', 'Weekmenu')}${seg('voorraad', 'Voorraad')}${seg('recepten', 'Recepten')}</div>${body}`;
+}
+const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+function suggestionsHtml() {
+  const have = S.pantry.filter((p) => !p.used).map((p) => norm(p.name));
+  if (!S.recipes.length) return '<div class="card"><div class="empty">Sla eerst een paar recepten op onder Recepten.</div></div>';
+  if (!have.length) return '<div class="card"><div class="empty">Voeg uw boodschappen toe om voorstellen te zien.</div></div>';
+  const matchOne = (ing) => { const i = norm(ing); return have.some((h) => h && (i.includes(h) || h.includes(i))); };
+  const scored = S.recipes.map((r) => {
+    const ings = r.ingredients.filter(Boolean);
+    const missing = ings.filter((i) => !matchOne(i));
+    return { r, pct: ings.length ? (ings.length - missing.length) / ings.length : 0, missing };
+  }).filter((x) => x.pct > 0).sort((a, b) => b.pct - a.pct);
+  if (!scored.length) return '<div class="card"><div class="empty">Geen recept past bij uw voorraad.</div></div>';
+  return `<div class="card">${scored.map(({ r, pct, missing }) => `<div class="row"><div class="main">
+    <div class="title">${esc(r.title)}${pct === 1 ? '<span class="badge green">alles in huis</span>' : ''}</div>
+    <div class="meta">${missing.length ? 'Mist: ' + esc(missing.join(', ')) : 'U heeft alle ingrediënten.'}</div>
+    <div class="match"><i style="width:${Math.round(pct * 100)}%"></i></div></div>
+    <button class="btn" style="height:38px;font-size:13px" data-plan-recipe="${r.id}">Plan in</button></div>`).join('')}</div>`;
+}
+
+/* ---- Sport ---- */
+function viewSport() {
+  const now = new Date(), ws = weekStart(now);
+  const thisWeek = S.workouts.filter((w) => w.done && new Date(w.start_at) >= ws && new Date(w.start_at) < addDays(ws, 7)).length;
+  const month = S.workouts.filter((w) => w.done && new Date(w.start_at).getMonth() === now.getMonth() && new Date(w.start_at).getFullYear() === now.getFullYear()).length;
+  const upcoming = S.workouts.filter((w) => !w.done || new Date(w.start_at) >= sod(now)).filter((w) => new Date(w.end_at) >= sod(now) || !w.done).sort((a, b) => new Date(a.start_at) - new Date(b.start_at));
+  const past = S.workouts.filter((w) => !upcoming.includes(w)).sort((a, b) => new Date(b.start_at) - new Date(a.start_at)).slice(0, 20);
+  const row = (w) => `<div class="row ${w.done ? 'done' : ''}">${checkBox(w.done, `data-sport="${w.id}"`)}
+    <div class="main" data-edit-sport="${w.id}"><div class="title">${esc(w.title)}${!w.done && new Date(w.end_at) < now ? '<span class="badge warn">niet afgevinkt</span>' : ''}</div>
+    <div class="meta">${esc(relDay(w.start_at))} · ${hm(w.start_at)}–${hm(w.end_at)}</div></div></div>`;
+  return `<div class="stat"><div class="card"><b>${thisWeek}</b><span class="muted small">deze week</span></div><div class="card"><b>${month}</b><span class="muted small">deze maand</span></div></div>
+  <div class="two" style="margin-bottom:12px"><button class="btn primary" id="sport-plan">Sport plannen</button><button class="btn" id="sport-log">Net gesport</button></div>
+  <div class="section-t">Gepland</div><div class="card">${upcoming.length ? upcoming.map(row).join('') : '<div class="empty">Niets gepland.</div>'}</div>
+  ${past.length ? `<div class="section-t">Geschiedenis</div><div class="card">${past.map(row).join('')}</div>` : ''}`;
+}
+
+/* ============ Sheet (onderpaneel) ============ */
+function openSheet(html, onMount) {
+  $('#toast').classList.remove('show');
+  $('#sheet-body').innerHTML = html;
+  const sc = $('#scrim'), sh = $('#sheet');
+  sc.classList.remove('hidden'); sh.classList.remove('hidden');
+  requestAnimationFrame(() => { sc.classList.add('open'); sh.classList.add('open'); });
+  sh.scrollTop = 0;
+  onMount && onMount($('#sheet-body'));
+}
+function closeSheet() {
+  const sc = $('#scrim'), sh = $('#sheet');
+  sc.classList.remove('open'); sh.classList.remove('open');
+  setTimeout(() => { sc.classList.add('hidden'); sh.classList.add('hidden'); }, 250);
+}
+$('#scrim').addEventListener('click', closeSheet);
+
+function openNewPicker(at) {
+  openSheet(`<h3>Nieuw om ${hm(at)}</h3>
+    <div class="typepick">
+      <button data-new="todo"><span class="dot c-todo"></span>Taak</button>
+      <button data-new="sport"><span class="dot c-sport"></span>Sport</button>
+      <button data-new="meal"><span class="dot c-meal"></span>Eten / meal prep</button>
+    </div>`, (b) => {
+    b.querySelectorAll('[data-new]').forEach((x) => x.onclick = () => {
+      const k = x.dataset.new;
+      if (k === 'todo') editTodo(null, { start: at });
+      if (k === 'sport') editSport(null, { start: at });
+      if (k === 'meal') editMeal(null, { start: at });
+    });
+  });
+}
+function openItem(kind, id) {
+  if (kind === 'todo') editTodo(S.todos.find((x) => x.id === id));
+  if (kind === 'sport') editSport(S.workouts.find((x) => x.id === id));
+  if (kind === 'meal') editMeal(S.meals.find((x) => x.id === id));
+}
+
+/* ---- Taak bewerken ---- */
+function editTodo(t, opts = {}) {
+  const isNew = !t; t = t || { title: '', notes: '', deadline: null, start_at: opts.start ? opts.start.toISOString() : null, end_at: opts.start ? addMin(opts.start, 30).toISOString() : null };
+  const dl = t.deadline ? new Date(t.deadline) : null;
+  const st = t.start_at ? new Date(t.start_at) : null, en = t.end_at ? new Date(t.end_at) : null;
+  openSheet(`<h3>${isNew ? 'Nieuwe taak' : 'Taak'}</h3>
+    <div class="field"><label>Titel</label><input type="text" id="f-title" value="${esc(t.title)}"></div>
+    <div class="field"><label>Deadline (optioneel)</label><div class="two"><input type="date" id="f-dl-d" value="${dl ? ymd(dl) : ''}"><input type="time" id="f-dl-t" value="${dl && hasTime(t.deadline) ? hm(dl) : ''}"></div></div>
+    <div class="field"><label>Inplannen in agenda (optioneel)</label><input type="date" id="f-st-d" value="${st ? ymd(st) : ''}"><div class="two" style="margin-top:8px"><input type="time" id="f-st-t" value="${st ? hm(st) : ''}"><input type="time" id="f-en-t" value="${en ? hm(en) : ''}"></div></div>
+    <div class="field"><label>Notities</label><textarea id="f-notes">${esc(t.notes || '')}</textarea></div>
+    <div class="actions">${isNew ? '' : '<button class="btn danger" id="f-del">Verwijderen</button>'}<button class="btn primary" id="f-save">Opslaan</button></div>`, (b) => {
+    if (isNew && !opts.start) $('#f-title', b).focus();
+    $('#f-save', b).onclick = async () => {
+      const title = $('#f-title', b).value.trim(); if (!title) return toast('Vul een titel in');
+      const dd = $('#f-dl-d', b).value, dt = $('#f-dl-t', b).value;
+      const sd = $('#f-st-d', b).value, stt = $('#f-st-t', b).value, ent = $('#f-en-t', b).value;
+      const row = {
+        title, notes: $('#f-notes', b).value.trim() || null,
+        deadline: dd ? fromInputs(dd, dt || NO_TIME).toISOString() : null,
+        start_at: sd && stt ? fromInputs(sd, stt).toISOString() : null,
+        end_at: sd && stt ? (ent ? fromInputs(sd, ent) : addMin(fromInputs(sd, stt), 30)).toISOString() : null,
+      };
+      const q = isNew ? sb.from('todos').insert(row) : sb.from('todos').update(row).eq('id', t.id);
+      const { error } = await q; if (error) return toast('Opslaan mislukt');
+      closeSheet(); await loadAll(); toast('Opgeslagen');
+    };
+    if (!isNew) $('#f-del', b).onclick = async () => { await sb.from('todos').delete().eq('id', t.id); closeSheet(); await loadAll(); toast('Verwijderd'); };
+  });
+}
+
+/* ---- Sport bewerken ---- */
+function editSport(w, opts = {}) {
+  const isNew = !w;
+  const s = w ? new Date(w.start_at) : (opts.start || (() => { const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1); return d; })());
+  const dur = w ? Math.round((new Date(w.end_at) - new Date(w.start_at)) / 60000) : (opts.duration || 60);
+  const startDone = w ? w.done : !!opts.done;
+  openSheet(`<h3>${isNew ? (opts.done ? 'Gesport' : 'Sport plannen') : 'Sport'}</h3>
+    <div class="field"><label>Wat</label><input type="text" id="f-title" value="${esc(w?.title || 'Sporten')}" list="sport-types"><datalist id="sport-types"><option>Hardlopen</option><option>Fitness</option><option>Zwemmen</option><option>Fietsen</option><option>Surfen</option><option>Wandelen</option></datalist></div>
+    <div class="field"><label>Wanneer</label><div class="two"><input type="date" id="f-d" value="${ymd(s)}"><input type="time" id="f-t" value="${hm(s)}"></div></div>
+    <div class="field"><label>Duur (minuten)</label><input type="number" id="f-dur" min="5" step="5" value="${dur}"></div>
+    <div class="field"><label>Notities</label><textarea id="f-notes" style="min-height:60px">${esc(w?.notes || '')}</textarea></div>
+    <label class="toggle" id="f-done-l">${checkBox(startDone, 'id="f-done"')}<span>Gedaan</span></label>
+    <div class="actions">${isNew ? '' : '<button class="btn danger" id="f-del">Verwijderen</button>'}<button class="btn primary" id="f-save">Opslaan</button></div>`, (b) => {
+    const cb = $('#f-done', b); $('#f-done-l', b).onclick = (e) => { e.preventDefault(); cb.classList.toggle('on'); };
+    $('#f-save', b).onclick = async () => {
+      const start = fromInputs($('#f-d', b).value, $('#f-t', b).value);
+      const row = { title: $('#f-title', b).value.trim() || 'Sporten', start_at: start.toISOString(), end_at: addMin(start, Number($('#f-dur', b).value) || 60).toISOString(), done: cb.classList.contains('on'), notes: $('#f-notes', b).value.trim() || null };
+      const { error } = await (isNew ? sb.from('workouts').insert(row) : sb.from('workouts').update(row).eq('id', w.id));
+      if (error) return toast('Opslaan mislukt');
+      closeSheet(); await loadAll(); toast(row.done ? 'Goed bezig!' : 'Ingepland');
+    };
+    if (!isNew) $('#f-del', b).onclick = async () => { await sb.from('workouts').delete().eq('id', w.id); closeSheet(); await loadAll(); toast('Verwijderd'); };
+  });
+}
+
+/* ---- Maaltijd bewerken ---- */
+function editMeal(m, opts = {}) {
+  const isNew = !m;
+  const rec = opts.recipe;
+  m = m || { title: rec?.title || '', recipe: rec?.instructions || '', ingredients: rec?.ingredients || [], is_mealprep: false, planned_date: opts.date || (opts.start ? ymd(opts.start) : ymd(new Date())), start_at: opts.start ? opts.start.toISOString() : null, end_at: opts.start ? addMin(opts.start, 60).toISOString() : null, made: false, source: 'eigen' };
+  const ings = Array.isArray(m.ingredients) ? m.ingredients : [];
+  openSheet(`<h3>${isNew ? 'Gerecht plannen' : 'Gerecht'}</h3>
+    ${isNew && S.recipes.length && !rec ? `<div class="field"><label>Uit mijn recepten</label><select id="f-rec"><option value="">— Zelf invullen —</option>${S.recipes.map((r) => `<option value="${r.id}">${esc(r.title)}</option>`).join('')}</select></div>` : ''}
+    <div class="field"><label>Gerecht</label><input type="text" id="f-title" value="${esc(m.title)}"></div>
+    <div class="field"><label>Dag</label><input type="date" id="f-d" value="${m.planned_date || ''}"></div>
+    <div class="field"><label>Tijdsblok in agenda (optioneel, bijv. voor meal prep)</label><div class="two"><input type="time" id="f-st" value="${m.start_at ? hm(m.start_at) : ''}"><input type="time" id="f-en" value="${m.end_at ? hm(m.end_at) : ''}"></div></div>
+    <label class="toggle" id="f-mp-l">${checkBox(m.is_mealprep, 'id="f-mp"')}<span>Meal prep</span></label>
+    <div class="field"><label>Ingrediënten (komma's)</label><input type="text" id="f-ing" value="${esc(ings.join(', '))}"></div>
+    <div class="field"><label>Recept / bereiding</label><textarea id="f-rcp">${esc(m.recipe || '')}</textarea></div>
+    ${isNew ? '' : `<label class="toggle" id="f-made-l">${checkBox(m.made, 'id="f-made"')}<span>Gemaakt</span></label>`}
+    ${isNew ? '<label class="toggle" id="f-save-r-l">' + checkBox(false, 'id="f-save-r"') + '<span>Ook opslaan bij mijn recepten</span></label>' : ''}
+    <div class="actions">${isNew ? '' : '<button class="btn danger" id="f-del">Verwijderen</button>'}<button class="btn primary" id="f-save">Opslaan</button></div>`, (b) => {
+    const tog = (lid, cid) => { const l = $(lid, b); if (l) l.onclick = (e) => { e.preventDefault(); $(cid, b).classList.toggle('on'); }; };
+    tog('#f-mp-l', '#f-mp'); tog('#f-made-l', '#f-made'); tog('#f-save-r-l', '#f-save-r');
+    const sel = $('#f-rec', b);
+    if (sel) sel.onchange = () => { const r = S.recipes.find((x) => x.id === sel.value); if (!r) return; $('#f-title', b).value = r.title; $('#f-ing', b).value = r.ingredients.join(', '); $('#f-rcp', b).value = r.instructions || ''; };
+    $('#f-save', b).onclick = async () => {
+      const title = $('#f-title', b).value.trim(); if (!title) return toast('Vul een gerecht in');
+      const d = $('#f-d', b).value, st = $('#f-st', b).value, en = $('#f-en', b).value;
+      const ingredients = $('#f-ing', b).value.split(',').map((s) => s.trim()).filter(Boolean);
+      const row = {
+        title, planned_date: d || null, recipe: $('#f-rcp', b).value.trim() || null, ingredients,
+        is_mealprep: $('#f-mp', b).classList.contains('on'),
+        start_at: d && st ? fromInputs(d, st).toISOString() : null,
+        end_at: d && st ? (en ? fromInputs(d, en) : addMin(fromInputs(d, st), 60)).toISOString() : null,
+      };
+      if (!isNew) row.made = $('#f-made', b).classList.contains('on');
+      const { error } = await (isNew ? sb.from('meals').insert(row) : sb.from('meals').update(row).eq('id', m.id));
+      if (error) return toast('Opslaan mislukt');
+      if (isNew && $('#f-save-r', b).classList.contains('on')) await sb.from('recipes').insert({ title, ingredients, instructions: row.recipe });
+      closeSheet(); await loadAll(); toast('Opgeslagen');
+    };
+    if (!isNew) $('#f-del', b).onclick = async () => { await sb.from('meals').delete().eq('id', m.id); closeSheet(); await loadAll(); toast('Verwijderd'); };
+  });
+}
+
+/* ---- Recept bewerken ---- */
+function editRecipe(r) {
+  const isNew = !r; r = r || { title: '', ingredients: [], instructions: '' };
+  openSheet(`<h3>${isNew ? 'Nieuw recept' : 'Recept'}</h3>
+    <div class="field"><label>Naam</label><input type="text" id="f-title" value="${esc(r.title)}"></div>
+    <div class="field"><label>Ingrediënten (komma's)</label><textarea id="f-ing" style="min-height:70px" placeholder="kip, rijst, paprika, ui">${esc(r.ingredients.join(', '))}</textarea></div>
+    <div class="field"><label>Bereiding</label><textarea id="f-ins">${esc(r.instructions || '')}</textarea></div>
+    <div class="actions">${isNew ? '' : '<button class="btn danger" id="f-del">Verwijderen</button>'}${isNew ? '' : '<button class="btn" id="f-plan">Plan in</button>'}<button class="btn primary" id="f-save">Opslaan</button></div>`, (b) => {
+    $('#f-save', b).onclick = async () => {
+      const row = { title: $('#f-title', b).value.trim(), ingredients: $('#f-ing', b).value.split(',').map((s) => s.trim()).filter(Boolean), instructions: $('#f-ins', b).value.trim() || null };
+      if (!row.title) return toast('Vul een naam in');
+      const { error } = await (isNew ? sb.from('recipes').insert(row) : sb.from('recipes').update(row).eq('id', r.id));
+      if (error) return toast('Opslaan mislukt');
+      closeSheet(); await loadAll(); toast('Recept opgeslagen');
+    };
+    if (!isNew) {
+      $('#f-del', b).onclick = async () => { await sb.from('recipes').delete().eq('id', r.id); closeSheet(); await loadAll(); toast('Verwijderd'); };
+      $('#f-plan', b).onclick = () => editMeal(null, { recipe: r });
+    }
+  });
+}
+
+/* ---- Lesnotities ---- */
+function editLesson(key) {
+  const l = S.events.find((e) => isLesson(e) && lessonKey(e) === key); if (!l) return;
+  const p = S.prep.get(key) || { prepared: false, notes: '' };
+  openSheet(`<h3>${esc(lessonName(l.title))}</h3>
+    <p class="muted" style="margin:-8px 0 14px">${esc(fmtDay(l.start_at))} · ${hm(l.start_at)}–${hm(l.end_at || l.start_at)}${l.location ? ' · ' + esc(l.location) : ''}</p>
+    ${l.description ? `<div class="card" style="background:var(--surface2);font-size:13.5px;white-space:pre-wrap">${esc(l.description.replace(/\\n/g, '\n').replace(/\\,/g, ','))}</div>` : ''}
+    <label class="toggle" id="f-prep-l">${checkBox(p.prepared, 'id="f-prep"')}<span>Voorbereid</span></label>
+    <div class="field"><label>Notities</label><textarea id="f-notes" placeholder="Wat wil ik behandelen, wat moet ik meenemen…">${esc(p.notes || '')}</textarea></div>
+    <div class="actions"><button class="btn primary" id="f-save">Opslaan</button></div>`, (b) => {
+    $('#f-prep-l', b).onclick = (e) => { e.preventDefault(); $('#f-prep', b).classList.toggle('on'); };
+    $('#f-save', b).onclick = async () => {
+      await savePrep(l, { prepared: $('#f-prep', b).classList.contains('on'), notes: $('#f-notes', b).value.trim() || null });
+      closeSheet(); render(); toast('Opgeslagen');
+    };
+  });
+}
+async function savePrep(l, patch) {
+  const key = lessonKey(l);
+  const row = { user_id: S.user.id, external_uid: key, lesson_start: l.start_at, title: lessonName(l.title), ...(S.prep.get(key) ? { prepared: S.prep.get(key).prepared, notes: S.prep.get(key).notes } : {}), ...patch, updated_at: new Date().toISOString() };
+  S.prep.set(key, { ...(S.prep.get(key) || {}), ...row });
+  const { error } = await sb.from('lesson_prep').upsert(row, { onConflict: 'user_id,external_uid' });
+  if (error) toast('Opslaan mislukt');
+}
+
+/* ---- Instellingen ---- */
+function openSettings() {
+  const s = S.settings || {};
+  const st = s.last_sync_status || {};
+  const line = (k, label) => {
+    const v = st[k]; const set = !!s[k + '_ics'];
+    const txt = !set ? 'Geen link' : !v ? 'Nog niet opgehaald' : v.ok ? `${v.afspraken} afspraken` : `Fout: ${v.fout}`;
+    return `<div class="row"><span class="dot ${k === 'google' ? 'c-family' : k === 'outlook' ? 'c-work' : 'c-lesson'}"></span><div class="main"><div class="title">${label}</div><div class="meta">${esc(txt)}</div></div></div>`;
+  };
+  openSheet(`<h3>Instellingen</h3>
+    <div class="card" style="background:var(--surface2)">
+      ${line('outlook', 'Werk (Outlook + Magister)')}${line('google', 'Gezin (Google)')}${s.magister_ics ? line('magister', 'Magister (los)') : ''}
+      <div class="meta muted small" style="padding-top:8px">${s.last_sync_at ? 'Laatst opgehaald: ' + esc(relDay(s.last_sync_at)) + ' ' + hm(s.last_sync_at) : 'Nog niet opgehaald'} · elke ochtend om 06:00</div>
+    </div>
+    <button class="btn primary block" id="s-sync" style="margin-bottom:16px">Nu vernieuwen</button>
+    <div class="section-t">Agendalinks wijzigen</div>
+    <p class="muted small" style="margin:0 2px 10px">Laat een veld leeg om de huidige link te behouden.</p>
+    <div class="field"><label>Outlook (werk)</label><input type="password" id="s-out" placeholder="${s.outlook_ics ? '•••••• ingesteld' : 'https://…/calendar.ics'}" autocomplete="off"></div>
+    <div class="field"><label>Google</label><input type="password" id="s-goo" placeholder="${s.google_ics ? '•••••• ingesteld' : 'https://…/basic.ics'}" autocomplete="off"></div>
+    <div class="field"><label>Magister (alleen als die los moet)</label><input type="password" id="s-mag" placeholder="${s.magister_ics ? '•••••• ingesteld' : 'Niet nodig: staat al in Outlook'}" autocomplete="off"></div>
+    <div class="actions"><button class="btn" id="s-out-btn">Uitloggen</button><button class="btn primary" id="s-save">Links opslaan</button></div>`, (b) => {
+    $('#s-sync', b).onclick = async () => { closeSheet(); await syncNow(); };
+    $('#s-save', b).onclick = async () => {
+      const patch = {}; const o = $('#s-out', b).value.trim(), g = $('#s-goo', b).value.trim(), m = $('#s-mag', b).value.trim();
+      if (o) patch.outlook_ics = o; if (g) patch.google_ics = g; if (m) patch.magister_ics = m;
+      if (!Object.keys(patch).length) return closeSheet();
+      const { error } = await sb.from('settings').upsert({ user_id: S.user.id, ...patch, updated_at: new Date().toISOString() });
+      if (error) return toast('Opslaan mislukt');
+      closeSheet(); toast('Links opgeslagen'); await syncNow(true);
+    };
+    $('#s-out-btn', b).onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  });
+}
+
+/* ============ Acties (event delegation) ============ */
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-go],[data-day],[data-prep],[data-lesson],[data-todo],[data-edit-todo],[data-meal],[data-edit-meal],[data-sport],[data-edit-sport],[data-lf],[data-et],[data-toggle-done],[data-add-meal],[data-pantry-toggle],[data-pantry-del],[data-recipe],[data-plan-recipe],[data-ev],[data-open],#todo-add,#pantry-add,#pantry-clear,#recipe-new,#sport-plan,#sport-log');
+  if (!t || !$('#view').contains(t) && !t.closest('.allday')) return;
+  const d = t.dataset;
+  if (d.go) { S.tab = d.go; render(); window.scrollTo(0, 0); }
+  else if (d.day !== undefined) { S.agendaDay = d.day === '0' ? sod(new Date()) : addDays(S.agendaDay, Number(d.day)); render(); }
+  else if (d.prep) {
+    const l = S.events.find((x) => isLesson(x) && lessonKey(x) === d.prep);
+    const cur = !!S.prep.get(d.prep)?.prepared; t.classList.toggle('on', !cur); t.closest('.row').classList.toggle('done', !cur);
+    await savePrep(l, { prepared: !cur }); if (!cur) toast('Voorbereid ✓');
+  }
+  else if (d.lesson) editLesson(d.lesson);
+  else if (d.todo) {
+    const item = S.todos.find((x) => x.id === d.todo); item.done = !item.done; item.done_at = item.done ? new Date().toISOString() : null;
+    t.classList.toggle('on', item.done); t.closest('.row').classList.toggle('done', item.done);
+    await sb.from('todos').update({ done: item.done, done_at: item.done_at }).eq('id', item.id);
+    setTimeout(render, 450);
+  }
+  else if (d.editTodo) editTodo(S.todos.find((x) => x.id === d.editTodo));
+  else if (d.meal) {
+    const item = S.meals.find((x) => x.id === d.meal); item.made = !item.made;
+    t.classList.toggle('on', item.made); t.closest('.row').classList.toggle('done', item.made);
+    await sb.from('meals').update({ made: item.made }).eq('id', item.id); if (item.made) toast('Eet smakelijk!');
+  }
+  else if (d.editMeal) editMeal(S.meals.find((x) => x.id === d.editMeal));
+  else if (d.sport) {
+    const item = S.workouts.find((x) => x.id === d.sport); item.done = !item.done;
+    t.classList.toggle('on', item.done); t.closest('.row').classList.toggle('done', item.done);
+    await sb.from('workouts').update({ done: item.done }).eq('id', item.id); if (item.done) toast('Goed bezig!');
+    setTimeout(render, 450);
+  }
+  else if (d.editSport) editSport(S.workouts.find((x) => x.id === d.editSport));
+  else if (d.lf) { S.lessonFilter = d.lf; render(); }
+  else if (d.et) { S.etenTab = d.et; render(); }
+  else if (d.toggleDone !== undefined) { S.todoShowDone = !S.todoShowDone; render(); }
+  else if (d.addMeal) editMeal(null, { date: d.addMeal });
+  else if (d.pantryToggle) { const p = S.pantry.find((x) => x.id === d.pantryToggle); p.used = !p.used; render(); await sb.from('pantry_items').update({ used: p.used }).eq('id', p.id); }
+  else if (d.pantryDel) { S.pantry = S.pantry.filter((x) => x.id !== d.pantryDel); render(); await sb.from('pantry_items').delete().eq('id', d.pantryDel); }
+  else if (d.recipe) editRecipe(S.recipes.find((x) => x.id === d.recipe));
+  else if (d.planRecipe) editMeal(null, { recipe: S.recipes.find((x) => x.id === d.planRecipe) });
+  else if (d.ev) {
+    const ev = S.events.find((x) => x.id === d.ev); if (!ev) return;
+    if (isLesson(ev)) return editLesson(lessonKey(ev));
+    openSheet(`<h3>${esc(cleanTitle(ev))}</h3><p class="muted" style="margin:-8px 0 12px">${esc(fmtDay(ev.start_at))}${ev.all_day ? '' : ' · ' + hm(ev.start_at) + '–' + hm(ev.end_at || ev.start_at)}${ev.location ? ' · ' + esc(ev.location) : ''}</p>
+      ${ev.description ? `<div class="card" style="background:var(--surface2);white-space:pre-wrap;font-size:13.5px">${esc(ev.description.replace(/\\n/g, '\n').replace(/\\,/g, ','))}</div>` : ''}
+      <p class="muted small">${ev.source === 'google' ? 'Uit Google-agenda' : 'Uit Outlook-agenda'}. Wijzigen kan alleen in die agenda zelf.</p>`);
+  }
+  else if (d.open) { const [k, id] = d.open.split(':'); openItem(k, id); }
+  else if (t.id === 'todo-add') addTodoQuick();
+  else if (t.id === 'pantry-add') addPantry();
+  else if (t.id === 'pantry-clear') { const ids = S.pantry.filter((p) => p.used).map((p) => p.id); await sb.from('pantry_items').delete().in('id', ids); await loadAll(); }
+  else if (t.id === 'recipe-new') editRecipe(null);
+  else if (t.id === 'sport-plan') editSport(null);
+  else if (t.id === 'sport-log') { const d0 = new Date(); d0.setMinutes(Math.floor(d0.getMinutes() / 15) * 15, 0, 0); editSport(null, { start: addMin(d0, -60), done: true }); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'todo-new') addTodoQuick();
+  if (e.target.id === 'pantry-new') addPantry();
+});
+async function addTodoQuick() {
+  const inp = $('#todo-new'); const title = inp.value.trim(); if (!title) return;
+  inp.value = '';
+  const { data, error } = await sb.from('todos').insert({ title }).select().single();
+  if (error) return toast('Toevoegen mislukt');
+  S.todos.push(data); render(); $('#todo-new').focus();
+}
+async function addPantry() {
+  const inp = $('#pantry-new'); const names = inp.value.split(',').map((s) => s.trim()).filter(Boolean); if (!names.length) return;
+  inp.value = '';
+  const { data, error } = await sb.from('pantry_items').insert(names.map((name) => ({ name }))).select();
+  if (error) return toast('Toevoegen mislukt');
+  S.pantry.push(...data); render(); $('#pantry-new').focus();
+}
+
+/* ============ Navigatie ============ */
+$('#nav').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.tab = b.dataset.tab; if (S.tab === 'agenda') { S.agendaDay = sod(new Date()); S._scrolledDay = null; }
+  render(); if (S.tab !== 'agenda') window.scrollTo(0, 0);
+});
+$('#btn-sync').onclick = () => syncNow();
+$('#btn-settings').onclick = openSettings;
+window.addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', window.scrollY > 4), { passive: true });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.user) loadAll(); });
+
+/* ============ Inloggen ============ */
+async function doAuth(signup) {
+  const email = $('#l-email').value.trim(), password = $('#l-pass').value;
+  const msg = $('#l-msg'); msg.textContent = '';
+  if (password.length < 8) { msg.textContent = 'Kies een wachtwoord van minimaal 8 tekens.'; return; }
+  if (signup) {
+    const { error } = await sb.auth.signUp({ email, password });
+    if (error) { msg.textContent = error.message.includes('registered') ? 'Dit account bestaat al. Log in met uw wachtwoord.' : 'Aanmaken mislukt: ' + error.message; return; }
+  }
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) { msg.textContent = 'Inloggen mislukt. Controleer uw wachtwoord.'; return; }
+  start(data.user, signup);
+}
+$('#l-in').onclick = () => doAuth(false);
+$('#l-up').onclick = () => doAuth(true);
+$('#l-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doAuth(false); });
+
+async function start(user, firstTime) {
+  S.user = user;
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  render();
+  if (firstTime) { toast('Agenda wordt opgehaald…'); setTimeout(loadAll, 6000); }
+  await loadAll();
+}
+
+(async () => {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  const { data } = await sb.auth.getSession();
+  if (data.session) start(data.session.user);
+  else $('#login').classList.remove('hidden');
+})();
+</script>
+</body>
+</html>
