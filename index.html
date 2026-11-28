@@ -101,7 +101,7 @@ textarea{min-height:90px;resize:vertical}
 .addbar .btn{width:48px;padding:0;flex:none}
 .toggle{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer}
 .seg{display:flex;background:var(--surface2);border-radius:12px;padding:4px;gap:4px;margin-bottom:12px}
-.seg button{flex:1;height:36px;border-radius:9px;font-size:13.5px;font-weight:500;color:var(--muted)}
+.seg button{flex:1;height:36px;border-radius:9px;font-size:13px;padding:0 4px;white-space:nowrap;font-weight:500;color:var(--muted)}
 .seg button.on{background:var(--surface);color:var(--text)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:var(--surface2);border-radius:999px;padding:7px 12px;font-size:13.5px;display:inline-flex;align-items:center;gap:8px}
@@ -237,7 +237,7 @@ function toast(msg) {
 const S = {
   user: null, tab: 'vandaag', agendaDay: sod(new Date()),
   events: [], todos: [], workouts: [], meals: [], prep: new Map(),
-  pantry: [], recipes: [], settings: null,
+  pantry: [], recipes: [], shopping: [], settings: null, lastStore: '',
   lessonFilter: 'komend', todoShowDone: false, etenTab: 'week',
 };
 
@@ -252,7 +252,7 @@ const cleanTitle = (e) => isLesson(e) ? lessonName(e.title) : (e.title || '(geen
 /* ============ Gegevens laden ============ */
 async function loadAll() {
   const from = addDays(sod(new Date()), -14).toISOString();
-  const [ev, td, wo, me, pr, pa, re, st] = await Promise.all([
+  const [ev, td, wo, me, pr, pa, re, st, sh] = await Promise.all([
     sb.from('calendar_events').select('*').gte('start_at', from).order('start_at'),
     sb.from('todos').select('*').order('created_at'),
     sb.from('workouts').select('*').order('start_at'),
@@ -261,12 +261,13 @@ async function loadAll() {
     sb.from('pantry_items').select('*').order('created_at'),
     sb.from('recipes').select('*').order('title'),
     sb.from('settings').select('*').maybeSingle(),
+    sb.from('shopping_items').select('*').order('created_at'),
   ]);
-  const err = [ev, td, wo, me, pr, pa, re, st].find((r) => r.error);
+  const err = [ev, td, wo, me, pr, pa, re, st, sh].find((r) => r.error);
   if (err) { toast('Laden mislukt: ' + err.error.message); }
   S.events = ev.data || []; S.todos = td.data || []; S.workouts = wo.data || [];
   S.meals = me.data || []; S.pantry = pa.data || []; S.recipes = re.data || [];
-  S.settings = st.data || null;
+  S.settings = st.data || null; S.shopping = sh.data || [];
   S.prep = new Map((pr.data || []).map((p) => [p.external_uid, p]));
   render();
 }
@@ -564,6 +565,8 @@ function viewFood() {
     }).join('');
     const unplanned = S.meals.filter((m) => !m.planned_date && !m.made);
     if (unplanned.length) body += `<div class="section-t">Nog in te plannen</div><div class="card">${unplanned.map(mealRow).join('')}</div>`;
+  } else if (S.etenTab === 'boodschappen') {
+    body = shoppingHtml();
   } else if (S.etenTab === 'voorraad') {
     const items = S.pantry;
     body = `<div class="addbar"><input type="text" id="pantry-new" placeholder="Wat heeft u gekocht? (komma's voor meer)" enterkeyhint="done"><button class="btn primary" id="pantry-add" aria-label="Toevoegen">+</button></div>
@@ -575,7 +578,59 @@ function viewFood() {
     body = `<button class="btn primary block" id="recipe-new" style="margin-bottom:12px">Nieuw recept</button>
     <div class="card">${S.recipes.length ? S.recipes.map((r) => `<div class="row"><div class="main" data-recipe="${r.id}"><div class="title">${esc(r.title)}</div><div class="meta">${esc(r.ingredients.join(', '))}</div></div></div>`).join('') : '<div class="empty">Nog geen recepten. Recepten die u hier opslaat, worden voorgesteld op basis van uw voorraad.</div>'}</div>`;
   }
-  return `<div class="seg">${seg('week', 'Weekmenu')}${seg('voorraad', 'Voorraad')}${seg('recepten', 'Recepten')}</div>${body}`;
+  return `<div class="seg">${seg('week', 'Week')}${seg('boodschappen', 'Boodschappen')}${seg('voorraad', 'Voorraad')}${seg('recepten', 'Recepten')}</div>${body}`;
+}
+const STORES = ['Albert Heijn', 'Jumbo', 'Lidl', 'Aldi', 'Dirk', 'Plus', 'Vomar', 'Hoogvliet', 'Markt', 'Drogist'];
+function shoppingHtml() {
+  const known = [...new Set([...STORES, ...S.shopping.map((i) => i.store).filter(Boolean)])];
+  const groups = new Map();
+  for (const i of S.shopping) { const k = i.store || 'Geen winkel'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
+  const order = [...groups.keys()].sort((a, b) => (a === 'Geen winkel') - (b === 'Geen winkel') || a.localeCompare(b));
+  const checked = S.shopping.filter((i) => i.checked).length;
+  return `<div class="card" style="padding:12px">
+      <div class="field" style="margin-bottom:8px"><input type="text" id="shop-name" placeholder="Product (komma's voor meer)" enterkeyhint="next"></div>
+      <div class="addbar" style="margin:0"><input type="text" id="shop-store" list="store-list" placeholder="Supermarkt" value="${esc(S.lastStore)}" enterkeyhint="done"><button class="btn primary" id="shop-add" aria-label="Toevoegen">+</button></div>
+      <datalist id="store-list">${known.map((k) => `<option value="${esc(k)}">`).join('')}</datalist>
+    </div>
+    ${S.shopping.length ? order.map((k) => {
+      const items = groups.get(k).sort((a, b) => a.checked - b.checked);
+      const open = items.filter((i) => !i.checked).length;
+      return `<div class="section-t" style="display:flex;justify-content:space-between"><span>${esc(k)}</span><span>${open ? open + ' te halen' : 'klaar ✓'}</span></div>
+      <div class="card">${items.map((i) => `<div class="row ${i.checked ? 'done' : ''}">${checkBox(i.checked, `data-shop="${i.id}"`)}
+        <div class="main" data-edit-shop="${i.id}"><div class="title">${esc(i.name)}</div></div>
+        <button class="iconbtn" data-shop-del="${i.id}" aria-label="Verwijderen" style="width:32px;height:32px;font-size:18px">×</button></div>`).join('')}</div>`;
+    }).join('') : '<div class="card"><div class="empty">Uw boodschappenlijst is leeg.</div></div>'}
+    ${checked ? `<button class="btn primary block" id="shop-done" style="margin-top:4px">Gekocht (${checked}) naar voorraad</button>
+    <p class="muted small" style="margin:8px 2px">Zet afgevinkte producten in uw voorraad en haalt ze van de lijst.</p>` : ''}`;
+}
+async function addShopping() {
+  const names = $('#shop-name').value.split(',').map((x) => x.trim()).filter(Boolean); if (!names.length) return toast('Vul een product in');
+  const store = $('#shop-store').value.trim() || null; S.lastStore = store || '';
+  const { data, error } = await sb.from('shopping_items').insert(names.map((name) => ({ name, store }))).select();
+  if (error) return toast('Toevoegen mislukt');
+  S.shopping.push(...data); render(); $('#shop-name').focus();
+}
+async function addToShopping(names) {
+  const existing = new Set(S.shopping.filter((i) => !i.checked).map((i) => norm(i.name)));
+  const fresh = names.filter((n) => !existing.has(norm(n)));
+  if (!fresh.length) return toast('Staat al op de lijst');
+  const { data, error } = await sb.from('shopping_items').insert(fresh.map((name) => ({ name, store: S.lastStore || null }))).select();
+  if (error) return toast('Toevoegen mislukt');
+  S.shopping.push(...data); render(); toast(`${fresh.length} op de boodschappenlijst`);
+}
+function editShopping(i) {
+  const known = [...new Set([...STORES, ...S.shopping.map((x) => x.store).filter(Boolean)])];
+  openSheet(`<h3>Boodschap</h3>
+    <div class="field"><label>Product</label><input type="text" id="f-name" value="${esc(i.name)}"></div>
+    <div class="field"><label>Supermarkt</label><input type="text" id="f-store" list="store-list2" value="${esc(i.store || '')}"><datalist id="store-list2">${known.map((k) => `<option value="${esc(k)}">`).join('')}</datalist></div>
+    <div class="actions"><button class="btn danger" id="f-del">Verwijderen</button><button class="btn primary" id="f-save">Opslaan</button></div>`, (b) => {
+    $('#f-save', b).onclick = async () => {
+      const row = { name: $('#f-name', b).value.trim() || i.name, store: $('#f-store', b).value.trim() || null };
+      Object.assign(i, row); closeSheet(); render();
+      await sb.from('shopping_items').update(row).eq('id', i.id);
+    };
+    $('#f-del', b).onclick = async () => { S.shopping = S.shopping.filter((x) => x.id !== i.id); closeSheet(); render(); await sb.from('shopping_items').delete().eq('id', i.id); };
+  });
 }
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 function suggestionsHtml() {
@@ -591,7 +646,7 @@ function suggestionsHtml() {
   if (!scored.length) return '<div class="card"><div class="empty">Geen recept past bij uw voorraad.</div></div>';
   return `<div class="card">${scored.map(({ r, pct, missing }) => `<div class="row"><div class="main">
     <div class="title">${esc(r.title)}${pct === 1 ? '<span class="badge green">alles in huis</span>' : ''}</div>
-    <div class="meta">${missing.length ? 'Mist: ' + esc(missing.join(', ')) : 'U heeft alle ingrediënten.'}</div>
+    <div class="meta">${missing.length ? 'Mist: ' + esc(missing.join(', ')) + ` · <button style="color:var(--accent);font-weight:500" data-missing="${esc(JSON.stringify(missing))}">op boodschappenlijst</button>` : 'U heeft alle ingrediënten.'}</div>
     <div class="match"><i style="width:${Math.round(pct * 100)}%"></i></div></div>
     <button class="btn" style="height:38px;font-size:13px" data-plan-recipe="${r.id}">Plan in</button></div>`).join('')}</div>`;
 }
@@ -829,7 +884,7 @@ function openSettings() {
 
 /* ============ Acties (event delegation) ============ */
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-go],[data-day],[data-prep],[data-lesson],[data-todo],[data-edit-todo],[data-meal],[data-edit-meal],[data-sport],[data-edit-sport],[data-lf],[data-et],[data-toggle-done],[data-add-meal],[data-pantry-toggle],[data-pantry-del],[data-recipe],[data-plan-recipe],[data-ev],[data-open],#todo-add,#pantry-add,#pantry-clear,#recipe-new,#sport-plan,#sport-log');
+  const t = e.target.closest('[data-go],[data-day],[data-prep],[data-lesson],[data-todo],[data-edit-todo],[data-meal],[data-edit-meal],[data-sport],[data-edit-sport],[data-lf],[data-et],[data-toggle-done],[data-add-meal],[data-pantry-toggle],[data-pantry-del],[data-recipe],[data-plan-recipe],[data-ev],[data-open],[data-shop],[data-edit-shop],[data-shop-del],[data-missing],#shop-add,#shop-done,#todo-add,#pantry-add,#pantry-clear,#recipe-new,#sport-plan,#sport-log');
   if (!t || !$('#view').contains(t) && !t.closest('.allday')) return;
   const d = t.dataset;
   if (d.go) { S.tab = d.go; render(); window.scrollTo(0, 0); }
@@ -866,6 +921,23 @@ document.addEventListener('click', async (e) => {
   else if (d.addMeal) editMeal(null, { date: d.addMeal });
   else if (d.pantryToggle) { const p = S.pantry.find((x) => x.id === d.pantryToggle); p.used = !p.used; render(); await sb.from('pantry_items').update({ used: p.used }).eq('id', p.id); }
   else if (d.pantryDel) { S.pantry = S.pantry.filter((x) => x.id !== d.pantryDel); render(); await sb.from('pantry_items').delete().eq('id', d.pantryDel); }
+  else if (d.shop) {
+    const it = S.shopping.find((x) => x.id === d.shop); it.checked = !it.checked;
+    t.classList.toggle('on', it.checked); t.closest('.row').classList.toggle('done', it.checked);
+    await sb.from('shopping_items').update({ checked: it.checked }).eq('id', it.id); setTimeout(render, 350);
+  }
+  else if (d.editShop) editShopping(S.shopping.find((x) => x.id === d.editShop));
+  else if (d.shopDel) { S.shopping = S.shopping.filter((x) => x.id !== d.shopDel); render(); await sb.from('shopping_items').delete().eq('id', d.shopDel); }
+  else if (d.missing) addToShopping(JSON.parse(d.missing));
+  else if (t.id === 'shop-add') addShopping();
+  else if (t.id === 'shop-done') {
+    const done = S.shopping.filter((x) => x.checked);
+    const have = new Set(S.pantry.filter((p) => !p.used).map((p) => norm(p.name)));
+    const toAdd = [...new Set(done.map((x) => x.name))].filter((n) => !have.has(norm(n)));
+    if (toAdd.length) { const r = await sb.from('pantry_items').insert(toAdd.map((name) => ({ name }))); if (r.error) return toast('Mislukt'); }
+    await sb.from('shopping_items').delete().in('id', done.map((x) => x.id));
+    await loadAll(); toast(`${done.length} product${done.length === 1 ? '' : 'en'} in voorraad`);
+  }
   else if (d.recipe) editRecipe(S.recipes.find((x) => x.id === d.recipe));
   else if (d.planRecipe) editMeal(null, { recipe: S.recipes.find((x) => x.id === d.planRecipe) });
   else if (d.ev) {
@@ -887,6 +959,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   if (e.target.id === 'todo-new') addTodoQuick();
   if (e.target.id === 'pantry-new') addPantry();
+  if (e.target.id === 'shop-name') { e.preventDefault(); $('#shop-store').focus(); }
+  if (e.target.id === 'shop-store') addShopping();
 });
 async function addTodoQuick() {
   const inp = $('#todo-new'); const title = inp.value.trim(); if (!title) return;
