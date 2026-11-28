@@ -131,6 +131,26 @@ textarea{min-height:90px;resize:vertical}
 .nowline::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--danger)}
 .c-lesson{background:var(--lesson)} .c-work{background:var(--work)} .c-family{background:var(--family)}
 .c-todo{background:var(--todo)} .c-sport{background:var(--sport)} .c-meal{background:var(--meal)}
+.week{background:var(--surface);border-radius:var(--radius)}
+.wheadrow{border-radius:var(--radius) var(--radius) 0 0}
+.wrow{display:grid;grid-template-columns:30px repeat(7,1fr)}
+.wheadrow{position:sticky;top:calc(62px + var(--safe-t));z-index:6;background:var(--surface);border-bottom:1px solid var(--line)}
+.wday{display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:1px;color:var(--muted);font-size:11px}
+.wday b{font-size:15px;color:var(--text);font-weight:600;width:28px;height:28px;display:grid;place-items:center;border-radius:50%}
+.wday.today b{background:var(--accent);color:var(--accent-ink)}
+.wallrow{border-bottom:1px solid var(--line)}
+.wall{display:flex;flex-direction:column;gap:2px;padding:3px 1px;min-width:0}
+.wall .wev{position:static}
+.wbody{position:relative}
+.wtimes .whour{border-top:1px solid var(--line);position:relative}
+.wtimes .whour:first-child{border-top:0}
+.wtimes span{position:absolute;left:4px;top:2px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.wcol{position:relative;border-left:1px solid var(--line);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 43px,var(--line) 43px,var(--line) 44px)}
+.wcol.today{background-color:rgba(217,164,65,.05)}
+.wev{position:absolute;border-radius:4px;padding:2px 3px;font-size:10px;line-height:1.15;font-weight:600;color:#0f1115;overflow:hidden;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto;cursor:pointer}
+.wev.prepared{box-shadow:inset 0 0 0 2px #ff8a1f}
+.wnow{position:absolute;left:0;right:0;height:2px;background:var(--danger);z-index:3}
+#swipezone{transition:transform .05s linear}
 .legend{display:flex;flex-wrap:wrap;gap:12px;margin:10px 2px 0;font-size:12px;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 
@@ -239,7 +259,7 @@ const S = {
   user: null, tab: 'vandaag', agendaDay: sod(new Date()),
   events: [], todos: [], workouts: [], meals: [], prep: new Map(),
   pantry: [], recipes: [], shopping: [], settings: null, lastStore: '',
-  lessonFilter: 'komend', todoShowDone: false, etenTab: 'week',
+  agendaMode: (() => { try { return localStorage.getItem('tc-agenda-mode') || 'dag'; } catch (e) { return 'dag'; } })(), lessonFilter: 'komend', todoShowDone: false, etenTab: 'week',
 };
 
 /* ============ Lessen herkennen ============ */
@@ -327,7 +347,7 @@ function render() {
   $('#h-sub').textContent = fmtDay(new Date());
   const v = $('#view');
   v.innerHTML = ({ vandaag: viewToday, agenda: viewAgenda, lessen: viewLessons, taken: viewTodos, eten: viewFood, sport: viewSport })[S.tab]();
-  if (S.tab === 'agenda') mountAgenda();
+  if (S.tab === 'agenda') { S.agendaMode === 'week' ? mountWeek() : mountAgenda(); }
 }
 
 /* ---- Vandaag ---- */
@@ -405,7 +425,84 @@ function mealRow(m) {
 }
 
 /* ---- Agenda (dag) ---- */
+const modeSeg = () => `<div class="seg" style="margin-bottom:10px"><button class="${S.agendaMode === 'dag' ? 'on' : ''}" data-amode="dag">Dag</button><button class="${S.agendaMode === 'week' ? 'on' : ''}" data-amode="week">Week</button></div>`;
+const CHEV_L = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>';
+const CHEV_R = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>';
+const LEGEND = `<div class="legend">
+    <span><i class="dot c-lesson"></i>Les</span><span><i class="dot c-work"></i>Werk</span><span><i class="dot c-family"></i>Gezin</span>
+    <span><i class="dot c-todo"></i>Taak</span><span><i class="dot c-sport"></i>Sport</span><span><i class="dot c-meal"></i>Eten</span>
+  </div>`;
+function isoWeek(d) {
+  const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = x.getUTCDay() || 7; x.setUTCDate(x.getUTCDate() + 4 - day);
+  const y0 = new Date(Date.UTC(x.getUTCFullYear(), 0, 1));
+  return Math.ceil(((x - y0) / 864e5 + 1) / 7);
+}
+
+/* ---- Agenda (week) ---- */
+const WK_HOUR = 44, WK_MIN = WK_HOUR / 60;
+function viewWeek() {
+  const ws = weekStart(S.agendaDay), days = [...Array(7)].map((_, i) => addDays(ws, i));
+  const thisWeek = sameDay(ws, weekStart(new Date()));
+  const fmtD = (d) => new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short' }).format(d);
+  const wd = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
+  const head = days.map((d, i) => `<button class="wday ${sameDay(d, new Date()) ? 'today' : ''}" data-wday="${ymd(d)}"><span>${wd[i]}</span><b>${d.getDate()}</b></button>`).join('');
+  const allday = days.map((d) => {
+    const evs = eventsForDay(d).filter((e) => e.all_day).map((e) => `<div class="wev ro ${evClass(e)}" data-ev="${e.id}">${esc(cleanTitle(e))}</div>`);
+    const app = appItemsForDay(d).filter((a) => a.allDay).map((a) => `<div class="wev ${a.kind === 'todo' ? 'c-todo' : 'c-meal'}" data-open="${a.kind}:${a.id}">${esc(a.title)}</div>`);
+    return `<div class="wall">${[...evs, ...app].join('')}</div>`;
+  }).join('');
+  const hasAllDay = days.some((d) => eventsForDay(d).some((e) => e.all_day) || appItemsForDay(d).some((a) => a.allDay));
+  const hours = []; for (let h = START_H; h < END_H; h++) hours.push(`<div class="whour" style="height:${WK_HOUR}px"><span>${pad(h)}</span></div>`);
+  return `${modeSeg()}
+  <div class="daynav">
+    <button class="iconbtn" data-day="-1" aria-label="Vorige week">${CHEV_L}</button>
+    <div class="lbl">Week ${isoWeek(ws)} · ${fmtD(ws)} – ${fmtD(days[6])}</div>
+    <button class="iconbtn" data-day="1" aria-label="Volgende week">${CHEV_R}</button>
+    ${thisWeek ? '' : '<button class="btn" data-day="0" style="height:36px;padding:0 12px;font-size:13px">Nu</button>'}
+  </div>
+  <div class="week" id="swipezone">
+    <div class="wrow wheadrow"><div></div>${head}</div>
+    ${hasAllDay ? `<div class="wrow wallrow"><div></div>${allday}</div>` : ''}
+    <div class="wrow wbody" id="wbody"><div class="wtimes">${hours.join('')}</div>${days.map((d) => `<div class="wcol ${sameDay(d, new Date()) ? 'today' : ''}" data-wcol="${ymd(d)}" style="height:${(END_H - START_H) * WK_HOUR}px"></div>`).join('')}</div>
+  </div>
+  ${LEGEND}
+  <p class="muted small" style="margin:10px 2px">Tik op een dag om die dag te openen. Veeg naar links of rechts voor de volgende of vorige week.</p>`;
+}
+function mountWeek() {
+  const ws = weekStart(S.agendaDay);
+  for (let i = 0; i < 7; i++) {
+    const day = addDays(ws, i), col = document.querySelector(`[data-wcol="${ymd(day)}"]`);
+    const base = new Date(day); base.setHours(START_H, 0, 0, 0);
+    const dayEnd = new Date(day); dayEnd.setHours(END_H, 0, 0, 0);
+    const items = [];
+    for (const e of eventsForDay(day).filter((e) => !e.all_day)) {
+      const s = new Date(Math.max(new Date(e.start_at), base)), en = new Date(Math.min(new Date(e.end_at || addMin(e.start_at, 30)), dayEnd));
+      if (en <= base || s >= dayEnd) continue;
+      items.push({ ro: true, ev: e, start: s, end: en });
+    }
+    for (const a of appItemsForDay(day).filter((a) => !a.allDay)) items.push({ ro: false, a, start: a.start, end: a.end });
+    layoutColumns(items);
+    const top = (d) => ((d - base) / 60000) * WK_MIN;
+    col.innerHTML = items.map((it) => {
+      const t = top(it.start), h = Math.max(14, top(it.end) - t), w = 100 / it.ncol, l = w * it.col;
+      const style = `top:${t}px;height:${h}px;left:calc(${l}% + 1px);width:calc(${w}% - 2px)`;
+      if (it.ro) {
+        const e = it.ev, prepared = isLesson(e) && S.prep.get(lessonKey(e))?.prepared;
+        return `<div class="wev ro ${evClass(e)} ${prepared ? 'prepared' : ''}" style="${style}" data-ev="${e.id}">${esc(cleanTitle(e))}</div>`;
+      }
+      const a = it.a, cls = { todo: 'c-todo', sport: 'c-sport', meal: 'c-meal' }[a.kind];
+      return `<div class="wev ${cls}" style="${style}" data-open="${a.kind}:${a.id}">${esc(a.title)}</div>`;
+    }).join('');
+    if (sameDay(day, new Date())) { const n = new Date(); if (n >= base && n < dayEnd) col.insertAdjacentHTML('beforeend', `<div class="wnow" style="top:${top(n)}px"></div>`); }
+  }
+  const body = $('#wbody');
+  if (S._scrolledDay !== 'w' + ymd(ws)) { S._scrolledDay = 'w' + ymd(ws); window.scrollTo({ top: body.offsetTop + (8 - START_H) * WK_HOUR - 120, behavior: 'instant' }); }
+}
+
+/* ---- Agenda (dag) ---- */
 function viewAgenda() {
+  if (S.agendaMode === 'week') return viewWeek();
   const day = S.agendaDay;
   const evs = eventsForDay(day);
   const app = appItemsForDay(day);
@@ -415,7 +512,7 @@ function viewAgenda() {
   ];
   const hours = [];
   for (let h = START_H; h < END_H; h++) hours.push(`<div class="hour"><span>${pad(h)}:00</span></div>`);
-  return `
+  return `${modeSeg()}
   <div class="daynav">
     <button class="iconbtn" data-day="-1" aria-label="Vorige dag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
     <div class="lbl">${esc(relDay(day) === fmtShort(day) ? fmtDay(day) : relDay(day) + ' · ' + fmtShort(day))}</div>
@@ -423,12 +520,9 @@ function viewAgenda() {
     ${sameDay(day, new Date()) ? '' : '<button class="btn" data-day="0" style="height:36px;padding:0 12px;font-size:13px">Vandaag</button>'}
   </div>
   ${allDay.length ? `<div class="allday">${allDay.join('')}</div>` : ''}
-  <div class="grid" id="grid">${hours.join('')}<div class="events" id="evlayer"></div></div>
-  <div class="legend">
-    <span><i class="dot c-lesson"></i>Les</span><span><i class="dot c-work"></i>Werk</span><span><i class="dot c-family"></i>Gezin</span>
-    <span><i class="dot c-todo"></i>Taak</span><span><i class="dot c-sport"></i>Sport</span><span><i class="dot c-meal"></i>Eten</span>
-  </div>
-  <p class="muted small" style="margin:10px 2px">Tik op een leeg tijdstip om iets toe te voegen. Eigen blokken kunt u slepen en met de onderrand groter of kleiner maken.</p>`;
+  <div id="swipezone"><div class="grid" id="grid">${hours.join('')}<div class="events" id="evlayer"></div></div></div>
+  ${LEGEND}
+  <p class="muted small" style="margin:10px 2px">Veeg naar links of rechts voor de volgende of vorige dag. Tik op een leeg tijdstip om iets toe te voegen. Eigen blokken kunt u slepen en met de onderrand groter of kleiner maken.</p>`;
 }
 
 function layoutColumns(items) {
@@ -485,7 +579,7 @@ function mountAgenda() {
 
   // Tik op leeg tijdstip -> nieuw item
   grid.addEventListener('click', (e) => {
-    if (e.target.closest('.ev')) return;
+    if (e.target.closest('.ev') || Date.now() - (S._swiped || 0) < 400) return;
     const r = layer.getBoundingClientRect();
     const mins = Math.floor(((e.clientY - r.top) / PX_MIN) / SNAP) * SNAP;
     openNewPicker(addMin(base, mins));
@@ -895,11 +989,13 @@ function openSettings() {
 
 /* ============ Acties (event delegation) ============ */
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-go],[data-day],[data-prep],[data-lesson],[data-todo],[data-edit-todo],[data-meal],[data-edit-meal],[data-sport],[data-edit-sport],[data-lf],[data-et],[data-toggle-done],[data-add-meal],[data-pantry-toggle],[data-pantry-del],[data-recipe],[data-plan-recipe],[data-ev],[data-open],[data-shop],[data-edit-shop],[data-shop-del],[data-missing],#shop-add,#shop-done,#todo-add,#pantry-add,#pantry-clear,#recipe-new,#sport-plan,#sport-log');
+  const t = e.target.closest('[data-go],[data-day],[data-amode],[data-wday],[data-prep],[data-lesson],[data-todo],[data-edit-todo],[data-meal],[data-edit-meal],[data-sport],[data-edit-sport],[data-lf],[data-et],[data-toggle-done],[data-add-meal],[data-pantry-toggle],[data-pantry-del],[data-recipe],[data-plan-recipe],[data-ev],[data-open],[data-shop],[data-edit-shop],[data-shop-del],[data-missing],#shop-add,#shop-done,#todo-add,#pantry-add,#pantry-clear,#recipe-new,#sport-plan,#sport-log');
   if (!t || !$('#view').contains(t) && !t.closest('.allday')) return;
   const d = t.dataset;
   if (d.go) { S.tab = d.go; render(); window.scrollTo(0, 0); }
-  else if (d.day !== undefined) { S.agendaDay = d.day === '0' ? sod(new Date()) : addDays(S.agendaDay, Number(d.day)); render(); }
+  else if (d.day !== undefined) { stepAgenda(Number(d.day)); }
+  else if (d.amode) { S.agendaMode = d.amode; S._scrolledDay = null; try { localStorage.setItem('tc-agenda-mode', d.amode); } catch (er) {} render(); }
+  else if (d.wday) { S.agendaMode = 'dag'; S.agendaDay = parseYmd(d.wday); S._scrolledDay = null; try { localStorage.setItem('tc-agenda-mode', 'dag'); } catch (er) {} render(); }
   else if (d.prep) {
     const l = S.events.find((x) => isLesson(x) && lessonKey(x) === d.prep);
     const cur = !!S.prep.get(d.prep)?.prepared; t.classList.toggle('on', !cur); t.closest('.row').classList.toggle('done', !cur);
@@ -987,6 +1083,44 @@ async function addPantry() {
   if (error) return toast('Toevoegen mislukt');
   S.pantry.push(...data); render(); $('#pantry-new').focus();
 }
+
+/* ============ Agenda: stappen en vegen ============ */
+function stepAgenda(n, animate) {
+  if (n === 0) S.agendaDay = sod(new Date());
+  else S.agendaDay = addDays(S.agendaDay, n * (S.agendaMode === 'week' ? 7 : 1));
+  if (S.agendaMode === 'dag') S._scrolledDay = null;
+  const keepY = window.scrollY;
+  render();
+  if (S.agendaMode === 'week' || animate) window.scrollTo({ top: keepY, behavior: 'instant' });
+  if (animate) {
+    const z = $('#swipezone'); if (!z) return;
+    z.animate([{ transform: `translateX(${n > 0 ? 40 : -40}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+(() => {
+  let sx = 0, sy = 0, st = 0, active = false;
+  const view = document.getElementById('view');
+  view.addEventListener('touchstart', (e) => {
+    active = S.tab === 'agenda' && !!e.target.closest('#swipezone') && !e.target.closest('.ev.app') && e.touches.length === 1;
+    if (!active) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+  }, { passive: true });
+  view.addEventListener('touchmove', (e) => {
+    if (!active) return;
+    const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+    const z = $('#swipezone');
+    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5 && z) z.style.transform = `translateX(${dx * 0.35}px)`;
+  }, { passive: true });
+  view.addEventListener('touchend', (e) => {
+    if (!active) return; active = false;
+    const z = $('#swipezone'); if (z) z.style.transform = '';
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - st < 800) {
+      S._swiped = Date.now();
+      stepAgenda(dx < 0 ? 1 : -1, true);
+    }
+  });
+})();
 
 /* ============ Navigatie ============ */
 $('#nav').addEventListener('click', (e) => {
