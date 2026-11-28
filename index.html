@@ -421,7 +421,7 @@ function mealRow(m) {
   return `<div class="row ${m.made ? 'done' : ''}">
     ${checkBox(m.made, `data-meal="${m.id}"`)}
     <div class="main" data-edit-meal="${m.id}"><div class="title">${esc(m.title)}${m.is_mealprep ? '<span class="badge violet">meal prep</span>' : ''}</div>
-    <div class="meta">${m.start_at ? hm(m.start_at) + ' · ' : ''}${m.source === 'ai' ? 'Voorstel' : m.recipe ? 'Met recept' : ''}</div></div></div>`;
+    <div class="meta">${[m.start_at ? hm(m.start_at) : '', (m.ingredients || []).length ? esc(m.ingredients.join(', ')) : '', m.recipe ? 'met recept' : ''].filter(Boolean).join(' · ')}</div></div></div>`;
 }
 
 /* ---- Agenda (dag) ---- */
@@ -866,6 +866,62 @@ function editSport(w, opts = {}) {
 }
 
 /* ---- Maaltijd bewerken ---- */
+/* ---- Ingrediënten-editor (chips) ---- */
+const ingMatch = (ing, pantryName) => { const i = norm(ing), h = norm(pantryName); return !!h && !!i && (i.includes(h) || h.includes(i)); };
+function ingEditorHtml() {
+  return `<div class="field"><label>Ingrediënten</label>
+    <div class="chips" id="ing-chips"></div>
+    <div class="addbar" style="margin:8px 0 0"><input type="text" id="ing-new" placeholder="Ingrediënt toevoegen (komma's voor meer)" enterkeyhint="done"><button class="btn primary" id="ing-add" type="button" aria-label="Ingrediënt toevoegen">+</button></div>
+    <div id="ing-pantry-wrap" style="margin-top:10px"><div class="muted small" style="margin-bottom:6px">Uit uw voorraad toevoegen:</div><div class="chips" id="ing-pantry"></div></div>
+  </div>`;
+}
+function mountIngEditor(b, initial) {
+  let list = [...(initial || [])];
+  const draw = () => {
+    $('#ing-chips', b).innerHTML = list.length ? list.map((x, i) => `<span class="chip"><span>${esc(x)}</span><button type="button" data-ing-del="${i}" aria-label="Verwijderen">×</button></span>`).join('') : '<span class="muted small">Nog geen ingrediënten.</span>';
+    const avail = S.pantry.filter((p) => !p.used && !list.some((x) => norm(x) === norm(p.name)));
+    $('#ing-pantry-wrap', b).classList.toggle('hidden', !avail.length);
+    $('#ing-pantry', b).innerHTML = avail.map((p) => `<button type="button" class="chip" data-ing-pick="${esc(p.name)}">+ ${esc(p.name)}</button>`).join('');
+  };
+  const add = () => {
+    const inp = $('#ing-new', b);
+    inp.value.split(',').map((x) => x.trim()).filter(Boolean).forEach((x) => { if (!list.some((y) => norm(y) === norm(x))) list.push(x); });
+    inp.value = ''; draw(); inp.focus();
+  };
+  $('#ing-add', b).onclick = add;
+  $('#ing-new', b).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  b.addEventListener('click', (e) => {
+    const del = e.target.closest('[data-ing-del]'); if (del) { list.splice(Number(del.dataset.ingDel), 1); draw(); return; }
+    const pick = e.target.closest('[data-ing-pick]'); if (pick) { list.push(pick.dataset.ingPick); draw(); }
+  });
+  draw();
+  return { get: () => { const pending = $('#ing-new', b).value.split(',').map((x) => x.trim()).filter(Boolean); pending.forEach((x) => { if (!list.some((y) => norm(y) === norm(x))) list.push(x); }); return list; }, set: (l) => { list = [...l]; draw(); } };
+}
+
+/* ---- Na het koken: wat is er op? ---- */
+function askUsedUp(meal) {
+  const ings = Array.isArray(meal.ingredients) ? meal.ingredients : [];
+  const inPantry = S.pantry.filter((p) => !p.used && ings.some((i) => ingMatch(i, p.name)));
+  const missing = ings.filter((i) => !S.pantry.some((p) => !p.used && ingMatch(i, p.name)));
+  if (!inPantry.length) { toast('Eet smakelijk!'); return; }
+  openSheet(`<h3>Wat is er op?</h3>
+    <p class="muted" style="margin:-8px 0 12px">${esc(meal.title)} is gemaakt. Vink aan welke producten op zijn; de rest blijft in uw voorraad.</p>
+    <div class="card" style="background:var(--surface2)">${inPantry.map((p) => `<label class="row toggle" data-used-row="${p.id}" style="margin:0">${checkBox(false, `data-used="${p.id}"`)}<div class="main"><div class="title">${esc(p.name)}</div></div></label>`).join('')}</div>
+    ${missing.length ? `<p class="muted small" style="margin:0 2px 12px">Stond niet in uw voorraad: ${esc(missing.join(', '))}</p>` : ''}
+    <div class="actions"><button class="btn" id="u-skip">Niets op</button><button class="btn primary" id="u-save">Bijwerken</button></div>`, (b) => {
+    b.querySelectorAll('[data-used-row]').forEach((row) => row.onclick = (e) => { e.preventDefault(); row.querySelector('.check').classList.toggle('on'); });
+    $('#u-skip', b).onclick = () => { closeSheet(); toast('Eet smakelijk!'); };
+    $('#u-save', b).onclick = async () => {
+      const ids = [...b.querySelectorAll('.check.on')].map((c) => c.dataset.used);
+      closeSheet();
+      if (!ids.length) return toast('Eet smakelijk!');
+      S.pantry.forEach((p) => { if (ids.includes(p.id)) p.used = true; }); render();
+      const { error } = await sb.from('pantry_items').update({ used: true }).in('id', ids);
+      toast(error ? 'Bijwerken mislukt' : `${ids.length} product${ids.length === 1 ? '' : 'en'} op · eet smakelijk!`);
+    };
+  });
+}
+
 function editMeal(m, opts = {}) {
   const isNew = !m;
   const rec = opts.recipe;
@@ -877,19 +933,20 @@ function editMeal(m, opts = {}) {
     <div class="field"><label>Dag</label><input type="date" id="f-d" value="${m.planned_date || ''}"></div>
     <div class="field"><label>Tijdsblok in agenda (optioneel, bijv. voor meal prep)</label><div class="two"><input type="time" id="f-st" value="${m.start_at ? hm(m.start_at) : ''}"><input type="time" id="f-en" value="${m.end_at ? hm(m.end_at) : ''}"></div></div>
     <label class="toggle" id="f-mp-l">${checkBox(m.is_mealprep, 'id="f-mp"')}<span>Meal prep</span></label>
-    <div class="field"><label>Ingrediënten (komma's)</label><input type="text" id="f-ing" value="${esc(ings.join(', '))}"></div>
+    ${ingEditorHtml()}
     <div class="field"><label>Recept / bereiding</label><textarea id="f-rcp">${esc(m.recipe || '')}</textarea></div>
     ${isNew ? '' : `<label class="toggle" id="f-made-l">${checkBox(m.made, 'id="f-made"')}<span>Gemaakt</span></label>`}
     ${isNew ? '<label class="toggle" id="f-save-r-l">' + checkBox(false, 'id="f-save-r"') + '<span>Ook opslaan bij mijn recepten</span></label>' : ''}
     <div class="actions">${isNew ? '' : '<button class="btn danger" id="f-del">Verwijderen</button>'}<button class="btn primary" id="f-save">Opslaan</button></div>`, (b) => {
     const tog = (lid, cid) => { const l = $(lid, b); if (l) l.onclick = (e) => { e.preventDefault(); $(cid, b).classList.toggle('on'); }; };
     tog('#f-mp-l', '#f-mp'); tog('#f-made-l', '#f-made'); tog('#f-save-r-l', '#f-save-r');
+    const ingEd = mountIngEditor(b, ings);
     const sel = $('#f-rec', b);
-    if (sel) sel.onchange = () => { const r = S.recipes.find((x) => x.id === sel.value); if (!r) return; $('#f-title', b).value = r.title; $('#f-ing', b).value = r.ingredients.join(', '); $('#f-rcp', b).value = r.instructions || ''; };
+    if (sel) sel.onchange = () => { const r = S.recipes.find((x) => x.id === sel.value); if (!r) return; $('#f-title', b).value = r.title; ingEd.set(r.ingredients); $('#f-rcp', b).value = r.instructions || ''; };
     $('#f-save', b).onclick = async () => {
       const title = $('#f-title', b).value.trim(); if (!title) return toast('Vul een gerecht in');
       const d = $('#f-d', b).value, st = $('#f-st', b).value, en = $('#f-en', b).value;
-      const ingredients = $('#f-ing', b).value.split(',').map((s) => s.trim()).filter(Boolean);
+      const ingredients = ingEd.get();
       const row = {
         title, planned_date: d || null, recipe: $('#f-rcp', b).value.trim() || null, ingredients,
         is_mealprep: $('#f-mp', b).classList.contains('on'),
@@ -900,7 +957,9 @@ function editMeal(m, opts = {}) {
       const { error } = await (isNew ? sb.from('meals').insert(row) : sb.from('meals').update(row).eq('id', m.id));
       if (error) return toast('Opslaan mislukt');
       if (isNew && $('#f-save-r', b).classList.contains('on')) await sb.from('recipes').insert({ title, ingredients, instructions: row.recipe });
-      closeSheet(); await loadAll(); toast('Opgeslagen');
+      const justMade = !isNew && row.made && !m.made;
+      closeSheet(); await loadAll();
+      if (justMade) setTimeout(() => askUsedUp({ ...m, ...row }), 280); else toast('Opgeslagen');
     };
     if (!isNew) $('#f-del', b).onclick = async () => { await sb.from('meals').delete().eq('id', m.id); closeSheet(); await loadAll(); toast('Verwijderd'); };
   });
@@ -911,11 +970,12 @@ function editRecipe(r) {
   const isNew = !r; r = r || { title: '', ingredients: [], instructions: '' };
   openSheet(`<h3>${isNew ? 'Nieuw recept' : 'Recept'}</h3>
     <div class="field"><label>Naam</label><input type="text" id="f-title" value="${esc(r.title)}"></div>
-    <div class="field"><label>Ingrediënten (komma's)</label><textarea id="f-ing" style="min-height:70px" placeholder="kip, rijst, paprika, ui">${esc(r.ingredients.join(', '))}</textarea></div>
+    ${ingEditorHtml()}
     <div class="field"><label>Bereiding</label><textarea id="f-ins">${esc(r.instructions || '')}</textarea></div>
     <div class="actions">${isNew ? '' : '<button class="btn danger" id="f-del">Verwijderen</button>'}${isNew ? '' : '<button class="btn" id="f-plan">Plan in</button>'}<button class="btn primary" id="f-save">Opslaan</button></div>`, (b) => {
+    const ingEd = mountIngEditor(b, r.ingredients);
     $('#f-save', b).onclick = async () => {
-      const row = { title: $('#f-title', b).value.trim(), ingredients: $('#f-ing', b).value.split(',').map((s) => s.trim()).filter(Boolean), instructions: $('#f-ins', b).value.trim() || null };
+      const row = { title: $('#f-title', b).value.trim(), ingredients: ingEd.get(), instructions: $('#f-ins', b).value.trim() || null };
       if (!row.title) return toast('Vul een naam in');
       const { error } = await (isNew ? sb.from('recipes').insert(row) : sb.from('recipes').update(row).eq('id', r.id));
       if (error) return toast('Opslaan mislukt');
@@ -1012,7 +1072,7 @@ document.addEventListener('click', async (e) => {
   else if (d.meal) {
     const item = S.meals.find((x) => x.id === d.meal); item.made = !item.made;
     t.classList.toggle('on', item.made); t.closest('.row').classList.toggle('done', item.made);
-    await sb.from('meals').update({ made: item.made }).eq('id', item.id); if (item.made) toast('Eet smakelijk!');
+    await sb.from('meals').update({ made: item.made }).eq('id', item.id); if (item.made) askUsedUp(item);
   }
   else if (d.editMeal) editMeal(S.meals.find((x) => x.id === d.editMeal));
   else if (d.sport) {
