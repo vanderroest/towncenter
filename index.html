@@ -317,6 +317,7 @@ const S = {
   etenWeek: null, allDoneTodos: false, lastLoad: 0,
 };
 const SPORT_GOAL = 3; // sportdoel per week
+const HISTORY_DAYS = 365; // zo ver terug worden sport en gerechten geladen
 const RELOAD_AFTER = 5 * 60000; // bij terugkeer naar de app pas na 5 minuten opnieuw laden
 
 /* ============ Lessen herkennen ============ */
@@ -362,8 +363,9 @@ async function loadAll() {
   const today = sod(new Date());
   const from = addDays(today, -14).toISOString();
   const doneFrom = addDays(today, -30).toISOString();
-  const sportFrom = addDays(today, -90).toISOString();
-  const mealFrom = ymd(addDays(today, -60));
+  // Sport en gerechten blijven een jaar zichtbaar (Instellingen → Geschiedenis).
+  const sportFrom = addDays(today, -HISTORY_DAYS).toISOString();
+  const mealFrom = ymd(addDays(today, -HISTORY_DAYS));
   let todosQ = sb.from('todos').select('*').order('created_at');
   if (!S.allDoneTodos) todosQ = todosQ.or(`done.eq.false,done_at.gte.${doneFrom},done_at.is.null`);
   const [ev, td, wo, me, pr, pa, re, st, sh] = await Promise.all([
@@ -1190,6 +1192,8 @@ function openSettings() {
       <div class="meta muted small" style="padding-top:8px">${s.last_sync_at ? 'Laatst opgehaald: ' + esc(relDay(s.last_sync_at)) + ' ' + hm(s.last_sync_at) : 'Nog niet opgehaald'} · elke ochtend om 06:00</div>
     </div>
     <button class="btn primary block" id="s-sync" style="margin-bottom:16px">Nu vernieuwen</button>
+    <div class="section-t">Geschiedenis (afgelopen jaar)</div>
+    <div class="two" style="margin-bottom:16px"><button class="btn" id="s-hist-sport">Sport</button><button class="btn" id="s-hist-eten">Gerechten</button></div>
     <div class="section-t">Agendalinks wijzigen</div>
     <p class="muted small" style="margin:0 2px 10px">Laat een veld leeg om de huidige link te behouden.</p>
     <div class="field"><label>Outlook (werk)</label><input type="password" id="s-out" placeholder="${s.outlook_ics ? '•••••• ingesteld' : 'https://…/calendar.ics'}" autocomplete="off"></div>
@@ -1205,7 +1209,50 @@ function openSettings() {
       if (error) return toast('Opslaan mislukt');
       closeSheet(); toast('Links opgeslagen'); await syncNow(true);
     };
+    $('#s-hist-sport', b).onclick = () => openHistory('sport');
+    $('#s-hist-eten', b).onclick = () => openHistory('eten');
     $('#s-out-btn', b).onclick = async () => { try { localStorage.removeItem(CACHE_KEY); } catch (er) {} await sb.auth.signOut(); location.reload(); };
+  });
+}
+
+/* ---- Geschiedenis: sport en gerechten van het afgelopen jaar, per maand ---- */
+const fmtMonth = (d) => new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric' }).format(d);
+const monthKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const fmtDur = (min) => min >= 60 ? `${Math.floor(min / 60)} u${min % 60 ? ' ' + (min % 60) + ' min' : ''}` : `${min} min`;
+function openHistory(kind) {
+  const now = new Date(), from = addDays(sod(now), -HISTORY_DAYS);
+  const seg = `<div class="seg"><button class="${kind === 'sport' ? 'on' : ''}" id="h-sport">Sport</button><button class="${kind === 'eten' ? 'on' : ''}" id="h-eten">Gerechten</button></div>`;
+  let summary = '', groups = new Map(), rows = [];
+  if (kind === 'sport') {
+    rows = S.workouts.filter((w) => w.done && new Date(w.start_at) >= from && new Date(w.start_at) <= now)
+      .map((w) => ({ d: new Date(w.start_at), w, min: Math.round((new Date(w.end_at) - new Date(w.start_at)) / 60000) }))
+      .sort((a, b) => b.d - a.d);
+    const total = rows.reduce((t, r) => t + r.min, 0);
+    const weeks = Math.max(1, Math.round((now - (rows.length ? rows[rows.length - 1].d : now)) / (7 * 864e5)));
+    const perType = new Map(); rows.forEach((r) => perType.set(r.w.title, (perType.get(r.w.title) || 0) + 1));
+    summary = `<div class="stat"><div class="card"><b>${rows.length}</b><span class="muted small">keer gesport</span></div><div class="card"><b>${(rows.length / weeks).toFixed(1).replace('.', ',')}</b><span class="muted small">per week gem.</span></div></div>
+      ${rows.length ? `<p class="muted small" style="margin:0 2px 8px">Totaal ${fmtDur(total)} · ${[...perType].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${esc(t)} ${n}×`).join(' · ')}</p>` : ''}`;
+  } else {
+    rows = S.meals.filter((m) => m.planned_date && parseYmd(m.planned_date) >= from && (parseYmd(m.planned_date) < sod(now) || (m.made && parseYmd(m.planned_date) <= now)))
+      .map((m) => ({ d: parseYmd(m.planned_date), m })).sort((a, b) => b.d - a.d);
+    const made = rows.filter((r) => r.m.made);
+    const top = new Map(); made.forEach((r) => top.set(r.m.title, (top.get(r.m.title) || 0) + 1));
+    summary = `<div class="stat"><div class="card"><b>${made.length}</b><span class="muted small">gerechten gemaakt</span></div><div class="card"><b>${made.filter((r) => r.m.is_mealprep).length}</b><span class="muted small">keer meal prep</span></div></div>
+      ${top.size ? `<p class="muted small" style="margin:0 2px 8px">Meest gemaakt: ${[...top].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, n]) => `${esc(t)} ${n}×`).join(' · ')}</p>` : ''}`;
+  }
+  for (const r of rows) { const k = monthKey(r.d); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const body = groups.size ? [...groups].map(([k, rs]) => {
+    const head = kind === 'sport' ? `${rs.length}× · ${fmtDur(rs.reduce((t, r) => t + r.min, 0))}` : `${rs.filter((r) => r.m.made).length} gemaakt`;
+    return `<div class="section-t" style="display:flex;justify-content:space-between"><span>${esc(fmtMonth(rs[0].d))}</span><span>${head}</span></div>
+      <div class="card" style="background:var(--surface2)">${rs.map((r) => kind === 'sport'
+        ? `<div class="row"><span class="time">${r.d.getDate()} ${new Intl.DateTimeFormat('nl-NL', { month: 'short' }).format(r.d)}</span><div class="main"><div class="title">${esc(r.w.title)}</div><div class="meta">${fmtDur(r.min)}${r.w.notes ? ' · ' + esc(r.w.notes.split('\n')[0]) : ''}</div></div></div>`
+        : `<div class="row ${r.m.made ? '' : 'done'}"><span class="time">${r.d.getDate()} ${new Intl.DateTimeFormat('nl-NL', { month: 'short' }).format(r.d)}</span><div class="main"><div class="title">${esc(r.m.title)}${r.m.is_mealprep ? '<span class="badge violet">meal prep</span>' : ''}</div>${r.m.made ? '' : '<div class="meta">niet gemaakt</div>'}</div></div>`).join('')}</div>`;
+  }).join('') : `<div class="card" style="background:var(--surface2)"><div class="empty">Nog niets in het afgelopen jaar.</div></div>`;
+  openSheet(`<h3>Geschiedenis</h3>${seg}${summary}${body}
+    <div class="actions"><button class="btn block" id="h-back">Terug naar instellingen</button></div>`, (b) => {
+    $('#h-sport', b).onclick = () => openHistory('sport');
+    $('#h-eten', b).onclick = () => openHistory('eten');
+    $('#h-back', b).onclick = openSettings;
   });
 }
 
