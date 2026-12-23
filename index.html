@@ -953,7 +953,7 @@ function offerBodyHtml() {
   const groups = new Map();
   for (const o of list) { if (cat && o.category !== cat) continue; const k = byPage ? o.page : (o.category || 'Overig'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); }
   return `${tabs}${sync?.valid_to ? `<p class="muted small" style="margin:-2px 2px 10px">Geldig t/m ${esc(fmtDay(parseYmd(sync.valid_to)))} · ${list.length} aanbiedingen</p>` : ''}
-    ${folder ? '<button class="btn primary block" data-folder="${S.folderPage[S.offerStore] || 1}" style="margin-bottom:${cats.length ? 12 : 6}px">Door de folder bladeren</button>' : ''}${chips}
+    ${folder ? `<button class="btn primary block" data-folder="${S.folderPage[S.offerStore] || 1}" style="margin-bottom:${cats.length ? 12 : 6}px">Door de folder bladeren</button>` : ''}${chips}
     ${[...groups].map(([k, os]) => `<div class="section-t" style="display:flex;justify-content:space-between"><span>${byPage ? `Pagina ${k}` : esc(k)}</span>${folder && byPage ? `<button data-folder="${k}" style="color:var(--accent);text-transform:none;letter-spacing:0">Bekijk pagina</button>` : ''}</div>
       <div class="card">${os.map(offerRow).join('')}</div>`).join('')}${foot}`;
 }

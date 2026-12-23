@@ -33,8 +33,10 @@ async function readFolder(url: string, start: number, prev: Folder[]): Promise<F
     part.forEach((list: any[], k: number) => {
       for (const h of list) {
         if (!h.url || !h.position) continue;
-        const q = h.position, at = (o: number, size: number, icon: number) => +Math.min(Math.max(o + size * (icon ?? .5), .06), .94).toFixed(3);
-        hots.push({ p: i + k + 1, x: at(q.left, q.width, q.iconLeft), y: at(q.top, q.height, q.iconTop), t: clean(h.title ?? ""), u: h.url });
+        const q = h.position, x = q.left + q.width * (q.iconLeft ?? .5), y = q.top + q.height * (q.iconTop ?? .5);
+        if (x < .01 || x > .985 || y < 0 || y > 1) continue; // hoort bij de pagina ernaast
+        const at = (v: number) => +Math.min(Math.max(v, .06), .94).toFixed(3);
+        hots.push({ p: i + k + 1, x: at(x), y: at(y), t: clean(h.title ?? ""), u: h.url });
       }
     });
   }
@@ -134,6 +136,7 @@ function nuxt(html: string) {
   };
   return r(0);
 }
+const plain = (t: string) => t.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 async function dekaFolders(): Promise<string[]> {
   const html = (await (await get("https://www.dekamarkt.nl/meer/folder")).text()).replace(/\\u002F/gi, "/");
   return [...new Set([...html.matchAll(/folder\.dekamarkt\.nl\/([\w-]+)/g)].map((m) => m[1]))].slice(0, 4).map((x) => `https://folder.dekamarkt.nl/${x}`);
@@ -164,13 +167,16 @@ export async function syncDeka(prev: Folder[]): Promise<Result> {
     }
   });
   const ends = rows.map((r) => r.valid_to).filter(Boolean).sort();
-  const valid_to = ends[Math.floor(ends.length / 2)] ?? null, byId = new Map(rows.map((x) => [x.id, x]));
+  const valid_to = ends[Math.floor(ends.length / 2)] ?? null, byId = new Map(rows.map((x) => [x.id, x])), byName = new Map(rows.map((x) => [plain(x.name), x]));
   const urls = await dekaFolders().catch((e) => { console.error("Deka-folder", String(e?.message ?? e)); return []; });
   const f = await addFolders(urls, prev, (h) => {
     const m = h.u.match(/\/aanbiedingen\/([^/]+)\/(\d+)/); if (!m) return null;
     const id = `deka-${m[2]}`, hit = byId.get(id); if (hit) return hit;
     let name = m[1]; try { name = decodeURIComponent(name); } catch { /* al leesbaar */ }
+    if (/[ÃÂ]/.test(name)) try { name = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(name, (c) => c.charCodeAt(0))); } catch { /* laat staan */ }
     name = name.replace(/-/g, " ").trim(); if (!name) return null;
+    // Dezelfde actie heeft in een andere folder soms een ander nummer: dan op naam terugvinden
+    const twin = byName.get(plain(name)); if (twin) { byId.set(id, twin); return twin; }
     const row: Row = { id, name: name[0].toUpperCase() + name.slice(1), description: null, deal: null, price: null, old_price: null, category: null, image_url: null, valid_from: null, valid_to, sort: rows.length, in_list: false };
     rows.push(row); byId.set(id, row); return row;
   });
