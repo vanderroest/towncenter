@@ -27,10 +27,11 @@ async function syncStore(key: Key, secret: string, force: boolean) {
   const store = STORES[key];
   try {
     let r: Result;
-    if (key === "ah") r = await syncAH();
-    else if (key === "deka") r = await syncDeka();
+    const { data: prev } = await admin.from("offer_sync").select("version,item_count,folders").eq("store", store).maybeSingle();
+    const known = force ? [] : prev?.folders ?? []; // een al ingelezen folder hoeft niet opnieuw te worden opgehaald
+    if (key === "ah") r = await syncAH(known);
+    else if (key === "deka") r = await syncDeka(known);
     else {
-      const { data: prev } = await admin.from("offer_sync").select("version,item_count").eq("store", store).maybeSingle();
       r = await syncVomar(!force && prev?.item_count ? prev.version : null, async (pdf, pages) => (await call("vomar-pages", secret, { pdf, pages })).pages);
     }
     if (r.unchanged) {
