@@ -1,7 +1,7 @@
 // Service worker: de app opent direct uit de cache (ook zonder verbinding)
 // en haalt op de achtergrond de nieuwste versie op voor de volgende keer.
 // Gegevens (Supabase) gaan altijd via het netwerk; die bewaart de app zelf.
-const CACHE = 'towncenter-v8';
+const CACHE = 'towncenter-v9';
 const SHELL = ['./', './index.html', './manifest.json', './supabase.js', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 

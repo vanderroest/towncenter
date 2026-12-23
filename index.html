@@ -160,6 +160,26 @@ textarea{min-height:90px;resize:vertical}
 .match{height:6px;border-radius:3px;background:var(--surface2);overflow:hidden;margin-top:6px}
 .match i{display:block;height:100%;background:var(--family)}
 
+/* Aanbiedingen */
+.hscroll{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 10px;padding:0 16px;scrollbar-width:none}
+.hscroll::-webkit-scrollbar{display:none}
+.hscroll button{flex:none;height:36px;border-radius:999px;padding:0 13px;font-size:13px;background:var(--surface2);color:var(--muted);white-space:nowrap}
+.hscroll button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.thumb{width:64px;height:64px;border-radius:10px;background:#fff;flex:none;overflow:hidden;position:relative;padding:0}
+.thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.thumb.crop img{position:absolute;max-width:none;object-fit:fill}
+.offer .title{line-height:1.3}
+.offer .meta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.offer .deal{font-size:13.5px;font-weight:600;color:var(--accent);margin-top:2px}
+.offer .deal s{color:var(--muted);font-weight:400;margin-left:6px}
+.addoffer{width:44px;height:44px;border-radius:13px;flex:none;display:grid;place-items:center;background:var(--surface2);color:var(--accent)}
+.addoffer svg{width:20px;height:20px}
+.addoffer.on{background:var(--accent);color:var(--accent-ink)}
+.folder{position:relative;border-radius:12px;overflow:hidden;background:var(--surface2);aspect-ratio:566.9/708.7}
+.folder img{width:100%;height:100%;display:block}
+.folder .addoffer{position:absolute;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:#14171d;color:#fff;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.folder .addoffer.on{background:var(--accent);color:var(--accent-ink)}
+
 /* Sheet */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;opacity:0;transition:opacity .2s}
 .scrim.open{opacity:1}
@@ -313,6 +333,7 @@ const S = {
   user: null, tab: 'vandaag', agendaDay: sod(new Date()),
   events: [], todos: [], workouts: [], meals: [], prep: new Map(), prepList: [],
   pantry: [], recipes: [], shopping: [], settings: null, lastStore: '',
+  shopMode: 'lijst', offers: [], offerSync: [], offerStore: 'Albert Heijn', offerCat: '', offerQ: '', offerLoad: 0,
   agendaMode: (() => { try { return localStorage.getItem('tc-agenda-mode') || 'dag'; } catch (e) { return 'dag'; } })(), lessonFilter: 'komend', todoShowDone: false, etenTab: 'week',
   etenWeek: null, allDoneTodos: false, lastLoad: 0,
 };
@@ -840,8 +861,13 @@ function viewFood() {
   }
   return `<div class="seg">${seg('week', 'Week')}${seg('boodschappen', 'Boodschappen')}${seg('voorraad', 'Voorraad')}${seg('recepten', 'Recepten')}</div>${body}`;
 }
-const STORES = ['Albert Heijn', 'Jumbo', 'Lidl', 'Aldi', 'Dirk', 'Plus', 'Vomar', 'Hoogvliet', 'Markt', 'Drogist'];
+const STORES = ['Albert Heijn', 'Jumbo', 'Lidl', 'Aldi', 'Dirk', 'Plus', 'DekaMarkt', 'Vomar', 'Hoogvliet', 'Markt', 'Drogist'];
 function shoppingHtml() {
+  const open = S.shopping.filter((i) => !i.checked).length;
+  return `<div class="seg"><button class="${S.shopMode === 'lijst' ? 'on' : ''}" data-smode="lijst">Mijn lijst<span id="shop-count">${open ? ` (${open})` : ''}</span></button><button class="${S.shopMode === 'acties' ? 'on' : ''}" data-smode="acties">Aanbiedingen</button></div>
+  ${S.shopMode === 'acties' ? offersHtml() : shoppingListHtml()}`;
+}
+function shoppingListHtml() {
   const known = [...new Set([...STORES, ...S.shopping.map((i) => i.store).filter(Boolean)])];
   const groups = new Map();
   for (const i of S.shopping) { const k = i.store || 'Geen winkel'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
@@ -857,12 +883,145 @@ function shoppingHtml() {
       const open = items.filter((i) => !i.checked).length;
       return `<div class="section-t" style="display:flex;justify-content:space-between"><span>${esc(k)}</span><span>${open ? open + ' te halen' : 'klaar ✓'}</span></div>
       <div class="card">${items.map((i) => `<div class="row ${i.checked ? 'done' : ''}">${checkBox(i.checked, `data-shop="${i.id}"`)}
-        <div class="main" data-edit-shop="${i.id}"><div class="title">${esc(i.name)}</div></div>
+        <div class="main" data-edit-shop="${i.id}"><div class="title">${esc(i.name)}</div>${i.note ? `<div class="meta">${esc(i.note)}${i.offer_until ? (i.offer_until < ymd(new Date()) ? '<span class="badge warn">actie verlopen</span>' : ` · t/m ${esc(fmtShort(parseYmd(i.offer_until)))}`) : ''}</div>` : ''}</div>
         <button class="iconbtn" data-shop-del="${i.id}" aria-label="Verwijderen" style="width:32px;height:32px;font-size:18px">×</button></div>`).join('')}</div>`;
     }).join('') : '<div class="card"><div class="empty">Uw boodschappenlijst is leeg.</div></div>'}
     ${checked ? `<button class="btn primary block" id="shop-done" style="margin-top:4px">Gekocht (${checked}) naar voorraad</button>
     <p class="muted small" style="margin:8px 2px">Zet afgevinkte producten in uw voorraad en haalt ze van de lijst.</p>` : ''}`;
 }
+
+/* ---- Aanbiedingen van de supermarkten ---- */
+const OFFER_STORES = ['Albert Heijn', 'DekaMarkt', 'Vomar'];
+const OFFER_CACHE = 'tc-offers-v1';
+const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+const euro = (n) => '€' + Number(n).toFixed(2).replace('.', ',');
+const dealText = (o) => [o.deal, o.price != null ? euro(o.price) : ''].filter(Boolean).join(' ');
+const offerName = (o) => { const n = o.name.replace(/^Alle /, '').replace(/\*$/, ''); return n[0].toUpperCase() + n.slice(1); };
+const onList = (o) => S.shopping.find((i) => i.offer_id === o.id);
+const liveOffers = () => { const t = ymd(new Date()); return S.offers.filter((o) => !o.valid_to || o.valid_to >= t); };
+async function loadOffers(force) {
+  if (!S.offers.length) {
+    try { const c = JSON.parse(localStorage.getItem(OFFER_CACHE) || 'null'); if (c) { S.offers = c.offers || []; S.offerSync = c.sync || []; } } catch (e) { /* geen kopie */ }
+  }
+  if (!force && S.offers.length && Date.now() - S.offerLoad < 30 * 60000) return;
+  const [sy, ...rs] = await Promise.all([sb.from('offer_sync').select('*'), ...OFFER_STORES.map((s) => sb.from('offers').select('*').eq('store', s).order('sort'))]);
+  if (sy.error || rs.some((r) => r.error)) { S.offerFail = true; }
+  else {
+    S.offerFail = false; S.offerSync = sy.data; S.offers = rs.flatMap((r) => r.data); S.offerLoad = Date.now();
+    try { localStorage.setItem(OFFER_CACHE, JSON.stringify({ offers: S.offers, sync: S.offerSync })); } catch (e) { /* opslag vol */ }
+  }
+  if (S.tab === 'eten' && S.etenTab === 'boodschappen' && S.shopMode === 'acties') drawOffers();
+}
+function thumbHtml(o) {
+  if (!o.image_url) return `<button class="thumb" data-offer-open="${esc(o.id)}" aria-label="${esc(o.name)}" style="background:var(--surface2)"></button>`;
+  if (o.page && o.pos) { // uitsnede van de folderpagina rond het product
+    const w = 64 / 0.4, h = w * 1.25, at = (c, full) => -Math.min(Math.max(c * full - 32, 0), full - 64);
+    return `<button class="thumb crop" data-offer-open="${esc(o.id)}" aria-label="Folderpagina ${o.page}"><img loading="lazy" alt="" src="${esc(o.image_url.replace('-at800', '-at600'))}" style="width:${w}px;height:${h}px;left:${at(o.pos.cx, w).toFixed(1)}px;top:${at(o.pos.cy, h).toFixed(1)}px"></button>`;
+  }
+  return `<button class="thumb" data-offer-open="${esc(o.id)}" aria-label="${esc(o.name)}"><img loading="lazy" alt="" src="${esc(o.image_url)}"></button>`;
+}
+const addOfferBtn = (o, style = '') => { const on = !!onList(o); return `<button class="addoffer ${on ? 'on' : ''}" data-offer="${esc(o.id)}" aria-pressed="${on}" aria-label="${esc(offerName(o))} ${on ? 'van de lijst halen' : 'op de lijst zetten'}" style="${style}">${on ? CHECK : PLUS}</button>`; };
+function offerRow(o) {
+  return `<div class="row offer">${thumbHtml(o)}<div class="main" data-offer-open="${esc(o.id)}"><div class="title">${esc(o.name)}</div>
+    ${o.description ? `<div class="meta">${esc(o.description)}</div>` : ''}<div class="deal">${esc(dealText(o))}${o.old_price != null ? `<s>${euro(o.old_price)}</s>` : ''}</div>
+    ${o.note ? `<div class="meta">${esc(o.note)}</div>` : ''}</div>${addOfferBtn(o)}</div>`;
+}
+function offersHtml() {
+  return `<div class="field" style="margin-bottom:10px"><input type="text" id="offer-q" placeholder="Zoek in alle drie de winkels" value="${esc(S.offerQ)}" enterkeyhint="search" autocomplete="off"></div>
+    <div id="offer-body">${offerBodyHtml()}</div>`;
+}
+function offerBodyHtml() {
+  const all = liveOffers();
+  const q = words(S.offerQ);
+  if (S.offerQ.trim().length >= 2) {
+    const hits = all.filter((o) => { const t = norm(`${o.name} ${o.description || ''}`); return q.every((w) => t.includes(w)); });
+    return OFFER_STORES.map((s) => { const h = hits.filter((o) => o.store === s); return h.length ? `<div class="section-t">${esc(s)} (${h.length})</div><div class="card">${h.map(offerRow).join('')}</div>` : ''; }).join('')
+      || '<div class="card"><div class="empty">Niets gevonden in de aanbiedingen van deze week.</div></div>';
+  }
+  const tabs = `<div class="seg">${OFFER_STORES.map((s) => `<button class="${S.offerStore === s ? 'on' : ''}" data-ostore="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
+  const list = all.filter((o) => o.store === S.offerStore), sync = S.offerSync.find((x) => x.store === S.offerStore);
+  const foot = `<p class="muted small" style="margin:8px 2px">${sync?.synced_at ? `Bijgewerkt ${relDay(sync.synced_at).toLowerCase()} om ${hm(sync.synced_at)}.` : ''}${sync && !sync.ok ? ' De laatste keer ophalen is niet gelukt; dit is de vorige lijst.' : ''} De aanbiedingen worden elke ochtend automatisch opgehaald.</p>
+    <button class="btn block" id="offer-sync">Nu vernieuwen</button>`;
+  if (!list.length) {
+    const msg = S.offerFail ? 'De aanbiedingen konden niet worden opgehaald. Controleer uw verbinding.' : S.offerLoad ? 'Er zijn nu geen geldige aanbiedingen bekend van deze winkel.' : 'Aanbiedingen laden…';
+    return `${tabs}<div class="card"><div class="empty">${msg}</div></div>${S.offerLoad || S.offerFail ? foot : ''}`;
+  }
+  const folder = S.offerStore === 'Vomar' && sync?.pages?.length;
+  const cats = [...new Set(list.map((o) => o.category).filter(Boolean))];
+  const cat = cats.includes(S.offerCat) ? S.offerCat : '';
+  const chips = cats.length ? `<div class="hscroll"><button class="${cat ? '' : 'on'}" data-ocat="">Alles</button>${cats.map((c) => `<button class="${cat === c ? 'on' : ''}" data-ocat="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : '';
+  const groups = new Map();
+  for (const o of list) { if (cat && o.category !== cat) continue; const k = folder ? o.page : (o.category || 'Overig'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); }
+  return `${tabs}${sync?.valid_to ? `<p class="muted small" style="margin:-2px 2px 10px">Geldig t/m ${esc(fmtDay(parseYmd(sync.valid_to)))} · ${list.length} aanbiedingen</p>` : ''}
+    ${folder ? '<button class="btn primary block" data-folder="1" style="margin-bottom:6px">Door de folder bladeren</button>' : ''}${chips}
+    ${[...groups].map(([k, os]) => `<div class="section-t" style="display:flex;justify-content:space-between"><span>${folder ? `Pagina ${k}` : esc(k)}</span>${folder ? `<button data-folder="${k}" style="color:var(--accent);text-transform:none;letter-spacing:0">Bekijk pagina</button>` : ''}</div>
+      <div class="card">${os.map(offerRow).join('')}</div>`).join('')}${foot}`;
+}
+function drawOffers() { const b = $('#offer-body'); if (b) b.innerHTML = offerBodyHtml(); }
+// Zet een aanbieding op de lijst, of haalt die er weer af. Werkt alle knoppen van dit product bij.
+async function toggleOffer(id) {
+  const o = S.offers.find((x) => x.id === id); if (!o || S._offerBusy?.has(id)) return;
+  (S._offerBusy ??= new Set()).add(id);
+  const cur = onList(o); let error;
+  if (cur) {
+    ({ error } = await sb.from('shopping_items').delete().eq('id', cur.id));
+    if (!error) S.shopping = S.shopping.filter((i) => i !== cur);
+  } else {
+    const row = { name: offerName(o), store: o.store, offer_id: o.id, note: [dealText(o), o.note].filter(Boolean).join(' · ') || null, offer_until: o.valid_to };
+    const res = await sb.from('shopping_items').insert(row).select().single();
+    error = res.error; if (!error) S.shopping.push(res.data);
+  }
+  S._offerBusy.delete(id);
+  if (error) return toast(FAIL);
+  saveCache();
+  document.querySelectorAll('[data-offer]').forEach((b) => { if (b.dataset.offer === id) { b.classList.toggle('on', !cur); b.setAttribute('aria-pressed', String(!cur)); b.innerHTML = cur ? PLUS : CHECK; } });
+  updateShopCount();
+  toast(cur ? 'Van de lijst gehaald' : `${offerName(o)} staat op uw lijst`);
+}
+function updateShopCount() { const n = S.shopping.filter((i) => !i.checked).length, c = $('#shop-count'); if (c) c.textContent = n ? ` (${n})` : ''; }
+function openOffer(id) {
+  const o = S.offers.find((x) => x.id === id); if (!o) return;
+  if (o.page && S.offerSync.find((x) => x.store === o.store)?.pages?.length) return openFolder(o.page);
+  openSheet(`${o.image_url ? `<div style="background:#fff;border-radius:14px;margin-bottom:14px;display:grid;place-items:center;padding:12px"><img src="${esc(o.image_url)}" alt="" style="max-width:100%;height:190px;object-fit:contain"></div>` : ''}
+    <h3 style="margin-bottom:6px">${esc(o.name)}</h3>${o.description ? `<p class="muted" style="margin:0 0 8px">${esc(o.description)}</p>` : ''}
+    <p style="margin:0 0 4px;font-weight:600;color:var(--accent)">${esc(dealText(o))}${o.old_price != null ? ` <s class="muted" style="font-weight:400">${euro(o.old_price)}</s>` : ''}</p>
+    <p class="muted small" style="margin:0 0 14px">${esc(o.store)}${o.valid_to ? ` · t/m ${esc(fmtDay(parseYmd(o.valid_to)))}` : ''}</p>
+    <button class="btn primary block" id="o-add">${onList(o) ? 'Van de lijst halen' : 'Op de lijst zetten'}</button>`, (b) => {
+    $('#o-add', b).onclick = () => { closeSheet(); toggleOffer(id); };
+  });
+}
+// De folder zelf: tik op een plusje naast de prijs om het product op de lijst te zetten.
+function openFolder(n) {
+  const sync = S.offerSync.find((x) => x.store === 'Vomar'), pages = sync?.pages || []; if (!pages.length) return;
+  n = Math.min(Math.max(1, n), pages.length);
+  const os = S.offers.filter((o) => o.store === 'Vomar' && o.page === n && o.pos);
+  openSheet(`<div class="daynav"><button class="iconbtn" id="fo-prev" aria-label="Vorige pagina" ${n === 1 ? 'disabled style="opacity:.3"' : ''}>${CHEV_L}</button><div class="lbl" style="text-transform:none">Vomar · ${n} van ${pages.length}</div><button class="iconbtn" id="fo-next" aria-label="Volgende pagina" ${n === pages.length ? 'disabled style="opacity:.3"' : ''}>${CHEV_R}</button></div>
+    <div class="folder"><img src="${esc(pages[n - 1])}" alt="Folderpagina ${n}">${os.map((o) => addOfferBtn(o, `left:${Math.min(o.pos.px * 100 + 7, 93).toFixed(1)}%;top:${Math.min(o.pos.py * 100 + 5, 95).toFixed(1)}%`)).join('')}</div>
+    <p class="muted small" style="margin:10px 2px">${os.length ? 'Tik op een plusje om het product op uw lijst te zetten.' : 'Op deze pagina zijn geen producten herkend.'} Staat iets er niet bij? Typ het hieronder.</p>
+    <div class="addbar" style="margin:0"><input type="text" id="fo-name" placeholder="Ander product van deze pagina" enterkeyhint="done"><button class="btn primary" id="fo-add" aria-label="Toevoegen">+</button></div>`, (b) => {
+    $('#fo-prev', b).onclick = () => openFolder(n - 1); $('#fo-next', b).onclick = () => openFolder(n + 1);
+    b.querySelectorAll('[data-offer]').forEach((x) => { x.onclick = () => toggleOffer(x.dataset.offer); });
+    const add = async () => {
+      const inp = $('#fo-name', b), name = inp.value.trim(); if (!name) return;
+      const { data, error } = await sb.from('shopping_items').insert({ name, store: 'Vomar', note: 'Uit de folder', offer_until: sync.valid_to }).select().single();
+      if (error) return toast(FAIL);
+      S.shopping.push(data); saveCache(); updateShopCount(); inp.value = ''; toast(`${name} staat op uw lijst`);
+    };
+    $('#fo-add', b).onclick = add; $('#fo-name', b).onkeydown = (e) => { if (e.key === 'Enter') add(); };
+    if (pages[n]) new Image().src = pages[n]; // volgende pagina alvast laden
+    let sx = 0, sy = 0; const f = $('.folder', b);
+    f.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    f.addEventListener('touchend', (e) => { const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) openFolder(n + (dx < 0 ? 1 : -1)); });
+  });
+}
+async function syncOffers(btn) {
+  btn.disabled = true; btn.textContent = 'Bezig met ophalen…';
+  const { data, error } = await sb.functions.invoke('sync-offers', { body: {} });
+  await loadOffers(true); drawOffers();
+  const fails = Object.entries(data?.status || {}).filter(([, v]) => !v?.ok).map(([k]) => k);
+  toast(error ? 'Vernieuwen mislukt' : fails.length ? `Vernieuwd, maar ${fails.join(' en ')} gaf een fout` : 'Aanbiedingen vernieuwd');
+}
+
 async function addShopping() {
   const names = $('#shop-name').value.split(',').map((x) => x.trim()).filter(Boolean); if (!names.length) return toast('Vul een product in');
   const store = $('#shop-store').value.trim() || null; S.lastStore = store || '';
@@ -1258,7 +1417,7 @@ function openHistory(kind) {
 
 /* ============ Acties (event delegation) ============ */
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-go],[data-day],[data-amode],[data-wday],[data-prep],[data-lesson],[data-todo],[data-edit-todo],[data-meal],[data-edit-meal],[data-sport],[data-edit-sport],[data-lf],[data-et],[data-toggle-done],[data-add-meal],[data-pantry-toggle],[data-pantry-del],[data-recipe],[data-plan-recipe],[data-ev],[data-open],[data-shop],[data-edit-shop],[data-shop-del],[data-missing],[data-mweek],[data-old-todos],#shop-add,#shop-done,#todo-add,#pantry-add,#pantry-clear,#recipe-new,#sport-plan,#sport-log');
+  const t = e.target.closest('[data-go],[data-day],[data-amode],[data-wday],[data-prep],[data-lesson],[data-todo],[data-edit-todo],[data-meal],[data-edit-meal],[data-sport],[data-edit-sport],[data-lf],[data-et],[data-toggle-done],[data-add-meal],[data-pantry-toggle],[data-pantry-del],[data-recipe],[data-plan-recipe],[data-ev],[data-open],[data-shop],[data-edit-shop],[data-shop-del],[data-missing],[data-mweek],[data-old-todos],[data-smode],[data-ostore],[data-ocat],[data-offer],[data-offer-open],[data-folder],#offer-sync,#shop-add,#shop-done,#todo-add,#pantry-add,#pantry-clear,#recipe-new,#sport-plan,#sport-log');
   if (!t || !$('#view').contains(t) && !t.closest('.allday')) return;
   const d = t.dataset;
   if (d.go) { S.tab = d.go; render(); window.scrollTo(0, 0); }
@@ -1293,7 +1452,14 @@ document.addEventListener('click', async (e) => {
   }
   else if (d.editSport) editSport(S.workouts.find((x) => x.id === d.editSport));
   else if (d.lf) { S.lessonFilter = d.lf; render(); }
-  else if (d.et) { S.etenTab = d.et; render(); }
+  else if (d.et) { S.etenTab = d.et; render(); if (d.et === 'boodschappen' && S.shopMode === 'acties') loadOffers(); }
+  else if (d.smode) { S.shopMode = d.smode; render(); window.scrollTo(0, 0); if (d.smode === 'acties') loadOffers(); }
+  else if (d.ostore) { S.offerStore = d.ostore; S.offerCat = ''; drawOffers(); }
+  else if (d.ocat !== undefined) { const x = t.parentElement.scrollLeft; S.offerCat = d.ocat; drawOffers(); const h = $('.hscroll'); if (h) h.scrollLeft = x; }
+  else if (d.offer) toggleOffer(d.offer);
+  else if (d.offerOpen) openOffer(d.offerOpen);
+  else if (d.folder) openFolder(Number(d.folder));
+  else if (t.id === 'offer-sync') syncOffers(t);
   else if (d.toggleDone !== undefined) { S.todoShowDone = !S.todoShowDone; render(); }
   else if (d.addMeal) editMeal(null, { date: d.addMeal });
   else if (d.pantryToggle) { const p = S.pantry.find((x) => x.id === d.pantryToggle); const pr = setField('pantry_items', p, { used: !p.used }); render(); await pr; }
@@ -1342,6 +1508,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target.id === 'shop-name') { e.preventDefault(); $('#shop-store').focus(); }
   if (e.target.id === 'shop-store') addShopping();
 });
+document.addEventListener('input', (e) => { if (e.target.id === 'offer-q') { S.offerQ = e.target.value; drawOffers(); } });
 async function addTodoQuick() {
   const inp = $('#todo-new'); const title = inp.value.trim(); if (!title) return;
   inp.value = '';
